@@ -135,7 +135,7 @@ function choice(nodes, isRight, onRight, onTap) {
   let misses = 0;
   nodes.forEach(n => n.onclick = () => {
     onTap?.(n);
-    if (isRight(n)) { n.classList.add("ok"); setTimeout(onRight, onTap ? 2000 : 900); return; }
+    if (isRight(n)) { n.classList.add("ok"); setTimeout(onRight, onTap ? 5000 : 900); return; }
     n.classList.remove("shake"); void n.offsetWidth; n.classList.add("shake");
     ru("Попробуй ещё");
     if (++misses >= 2) nodes.find(isRight).classList.add("hint");
