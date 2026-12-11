@@ -28,7 +28,12 @@
   .syl { flex: 0 0 calc((100% - 12px) / 2); aspect-ratio: 3 / 2; font-size: min(14vw, 64px); gap: 6px; }
   .syl small, .letter small, .target small { font-family: "Nunito", sans-serif; font-size: 20px; color: var(--sky); }
   .pic { flex: 0 0 calc((100% - 12px) / 2); aspect-ratio: 1; font-size: min(24vw, 120px); }
-  #app > .pic { flex: none; width: 46%; }
+  #app > .pic { flex: none; width: 46%; position: relative; }
+  #app > .pic.shown small { font-size: 30px; }
+  .badge { position: absolute; top: -10px; right: -10px; width: 44px; height: 44px; border-radius: 50%;
+    background: var(--apricot); border-bottom: 4px solid #d9821a; font-family: "Nunito", sans-serif; font-size: 18px;
+    display: flex; align-items: center; justify-content: center; }
+  .shown .badge { display: none; }
   .target.mini { width: auto; aspect-ratio: auto; padding: 8px 28px 6px; font-size: min(13vw, 64px); }
   .target.mini small { font-size: 24px; }
   .target small { font-size: 30px; margin-top: 4px; }
@@ -259,8 +264,10 @@ function build(target, word, next) {
   });
   const slotRow = $(`<div class="slots"></div>`); slotRow.append(...slots);
   const tilesRow = $(`<div class="grid ${tiles.length <= 4 ? "two" : ""}"></div>`); tilesRow.append(...tiles);
-  const head = [word ? $(`<div class="card pic">${picHtml(word.pic)}</div>`) : $(`<button class="say">${translit(target)}</button>`)];
-  if (!word) head[0].onclick = () => say({ hy: target });
+  const head = [word
+    ? $(`<button class="card pic">${picHtml(word.pic)}<small>${translit(target)}</small><span class="badge">аб</span></button>`)
+    : $(`<button class="say">${translit(target)}</button>`)];
+  head[0].onclick = () => { head[0].classList.add("shown"); say({ hy: target }); };
   screen(word ? "Собери слово" : "Собери слог", ...head, slotRow, tilesRow);
   say(word ? "Собери слово" : "Собери слог", { hy: target });
 }
