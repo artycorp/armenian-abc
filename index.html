@@ -29,6 +29,8 @@
   .syl small, .letter small, .target small { font-family: "Nunito", sans-serif; font-size: 20px; color: var(--sky); }
   .pic { flex: 0 0 calc((100% - 12px) / 2); aspect-ratio: 1; font-size: min(24vw, 120px); }
   #app > .pic { flex: none; width: 46%; }
+  .target.mini { width: auto; aspect-ratio: auto; padding: 8px 28px 6px; font-size: min(13vw, 64px); }
+  .target.mini small { font-size: 24px; }
   .target small { font-size: 30px; margin-top: 4px; }
   .pic .w, .pic small { display: none; }
   .pic.shown { font-size: min(14vw, 70px); gap: 4px; }
@@ -42,6 +44,9 @@
     border-bottom: 6px solid #d9821a; cursor: pointer; }
   .next { margin-top: auto; width: 100%; height: 84px; border: none; border-radius: 28px; border-bottom: 8px solid #178a57;
     font-size: 40px; background: var(--leaf); color: #fff; cursor: pointer; }
+  .next.fill { background: linear-gradient(to right, #178a57 50%, var(--leaf) 50%) right / 200% 100%;
+    animation: fill linear forwards; }
+  @keyframes fill { to { background-position: left; } }
   .locked { opacity: .45; pointer-events: none; }
   .done { border-bottom-color: var(--apricot); }
   .ok { background: var(--leaf) !important; border-bottom-color: #178a57 !important; color: #fff; }
@@ -132,14 +137,25 @@ document.getElementById("home").onclick = home;
 
 // Задание с выбором: если ошибся дважды — подсвечиваем правильный ответ.
 function choice(nodes, isRight, onRight, onTap, delay = 900) {
-  let misses = 0;
+  let misses = 0, solved = false;
   nodes.forEach(n => n.onclick = () => {
+    if (solved) return;
     onTap?.(n);
-    if (isRight(n)) { n.classList.add("ok"); setTimeout(onRight, delay); return; }
+    if (isRight(n)) { solved = true; n.classList.add("ok"); delay > 2000 ? autoNext(onRight, delay) : setTimeout(onRight, delay); return; }
     n.classList.remove("shake"); void n.offsetWidth; n.classList.add("shake");
     ru("Попробуй ещё");
     if (++misses >= 2) nodes.find(isRight).classList.add("hint");
   });
+}
+
+// Кнопка «▶» заливается за ms и сама ведёт дальше; нажатие — сразу дальше.
+function autoNext(go, ms) {
+  let gone = false;
+  const once = () => { if (!gone && b.isConnected) { gone = true; go(); } };
+  const b = nextButton(once);
+  b.classList.add("fill"); b.style.animationDuration = ms + "ms";
+  app.append(b);
+  setTimeout(once, ms);
 }
 
 function nextButton(go) {
@@ -183,7 +199,7 @@ function lesson(i) {
       n.classList.add("shown"); speechSynthesis.cancel(); hy(set[cards.indexOf(n)].w);
     }, 5000);
     const grid = $(`<div class="grid"></div>`); grid.append(...cards);
-    screen(`В каком слове есть звук «${snd}»?`, grid);
+    screen(`В каком слове есть звук «${snd}»?`, $(`<div class="card target mini">${L.up} ${L.low}<small>${snd}</small></div>`), grid);
     say(...set.map(x => ({ hy: x.w })), `В каком слове есть звук ${snd}?`);
   }));
 
