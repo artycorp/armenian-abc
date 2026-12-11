@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Այբբենարան — армянские буквы</title>
+<style>
+  :root { --bg: #fff8e7; --ink: #2b2d42; --ok: #2ec4b6; --bad: #ef476f; --card: #fff; --accent: #ffb703; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+    font-family: "Noto Sans Armenian", "Arial Rounded MT Bold", system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center; user-select: none; -webkit-tap-highlight-color: transparent; }
+  header { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; }
+  #app { width: 100%; max-width: 720px; padding: 8px 16px 32px; display: flex; flex-direction: column; align-items: center; gap: 20px; }
+  .hint-text { font-size: 15px; opacity: .6; text-align: center; min-height: 1.2em; }
+  .grid { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+  .card { background: var(--card); border: none; border-radius: 24px; box-shadow: 0 5px 0 #0002;
+    font: inherit; color: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; transition: transform .1s; }
+  .card:active { transform: translateY(3px); box-shadow: 0 2px 0 #0002; }
+  .letter { width: 96px; height: 96px; font-size: 52px; }
+  .pic { width: 130px; height: 130px; font-size: 64px; }
+  .pic img { width: 90px; height: 90px; object-fit: contain; }
+  .tile { width: 72px; height: 72px; font-size: 40px; }
+  .big { font-size: 140px; line-height: 1; padding: 20px 40px; }
+  .round { border: none; border-radius: 50%; width: 64px; height: 64px; font-size: 30px; background: var(--accent);
+    box-shadow: 0 5px 0 #0002; cursor: pointer; }
+  .next { border: none; border-radius: 40px; padding: 16px 48px; font-size: 32px; background: var(--ok); color: #fff;
+    box-shadow: 0 5px 0 #0002; cursor: pointer; }
+  .locked { opacity: .35; pointer-events: none; }
+  .done { background: #fff3c4; }
+  .star { font-size: 20px; }
+  .ok { background: var(--ok) !important; color: #fff; }
+  .hint { outline: 6px solid var(--accent); animation: pulse 1s infinite; }
+  .shake { animation: shake .4s; background: #ffd6df; }
+  .slots { display: flex; gap: 8px; width: 100%; justify-content: center; }
+  .slot { flex: 0 1 72px; min-width: 0; aspect-ratio: 1; border-radius: 18px; border: 4px dashed #0003; font-size: 40px;
+    display: flex; align-items: center; justify-content: center; }
+  .slot.filled { border-style: solid; border-color: var(--ok); background: #fff; }
+  .ru { font-size: 28px; }
+  .party { font-size: 90px; animation: pop .6s; }
+  @keyframes shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
+  @keyframes pulse { 50% { transform: scale(1.08); } }
+  @keyframes pop { from { transform: scale(0); } }
+</style>
+</head>
+<body>
+<header>
+  <button class="round" id="home" title="Домой">🏠</button>
+  <div id="stars" style="font-size:24px"></div>
+  <button class="round" id="again" title="Повторить">🔊</button>
+</header>
+<main id="app"></main>
+<script src="lessons.js"></script>
+<script>
+const ABC = "ԱԲԳԴԵԶԷԸԹԺԻԼԽԾԿՀՁՂՃՄՅՆՇՈՉՊՋՌՍՎՏՐՑՓՔՕՖ";
+const TR = { ա:"а",բ:"б",գ:"г",դ:"д",ե:"е",զ:"з",է:"э",ը:"ы",թ:"т",ժ:"ж",ի:"и",լ:"л",խ:"х",ծ:"ц",կ:"к",
+  հ:"х",ձ:"дз",ղ:"г",ճ:"ч",մ:"м",յ:"й",ն:"н",շ:"ш",ո:"о",չ:"ч",պ:"п",ջ:"дж",ռ:"р",ս:"с",վ:"в",տ:"т",
+  ր:"р",ց:"ц",փ:"п",ք:"к",օ:"о",ֆ:"ф",և:"ев" };
+const translit = w => w.toLowerCase().replace(/ու/g, "у").replace(/./g, c => TR[c] ?? c);
+const VOWELS = "աեէըիոօ";
+const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
+const $ = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
+const app = document.getElementById("app");
+
+// --- голос ---
+let ruVoice, hyVoice;
+const pickVoices = () => {
+  const vs = speechSynthesis.getVoices();
+  ruVoice = vs.find(v => v.lang.startsWith("ru"));
+  hyVoice = vs.find(v => v.lang.startsWith("hy"));
+};
+pickVoices();
+speechSynthesis.onvoiceschanged = pickVoices;
+const utter = (text, voice, lang) => {
+  const u = new SpeechSynthesisUtterance(text);
+  if (voice) u.voice = voice;
+  u.lang = lang; u.rate = 0.85;
+  speechSynthesis.speak(u);
+};
+const ru = (text) => utter(text, ruVoice, "ru-RU");
+const hy = (w) => hyVoice ? utter(w, hyVoice, "hy-AM") : utter(translit(w), ruVoice, "ru-RU");
+// Последовательность фраз: строки по-русски, {hy:"..."} — по-армянски.
+let replay = () => {};
+const say = (...parts) => {
+  replay = () => { speechSynthesis.cancel(); parts.forEach(p => typeof p === "string" ? ru(p) : hy(p.hy)); };
+  replay();
+};
+document.getElementById("again").onclick = () => replay();
+
+// --- прогресс ---
+const done = () => +localStorage.getItem("done") || 0;
+const finish = (i) => localStorage.setItem("done", Math.max(done(), i + 1));
+
+// --- экраны ---
+function screen(caption, ...nodes) {
+  app.replaceChildren($(`<div class="hint-text">${caption}</div>`), ...nodes);
+  document.getElementById("stars").textContent = "⭐".repeat(done());
+}
+
+function home() {
+  const grid = $(`<div class="grid"></div>`);
+  LESSONS.forEach((l, i) => {
+    const state = i < done() ? "done" : i === done() ? "" : "locked";
+    const b = $(`<button class="card letter ${state}">${l.up}${l.low}<span class="star">${state === "done" ? "⭐" : state ? "🔒" : ""}</span></button>`);
+    b.onclick = () => lesson(i);
+    grid.append(b);
+  });
+  screen("Выбери букву", grid);
+  say(done() === 0 ? "Привет! Давай учить армянские буквы. Нажми на первую букву." : "Выбери букву.");
+}
+document.getElementById("home").onclick = home;
+
+// Задание с выбором: если ошибся дважды — подсвечиваем правильный ответ.
+function choice(nodes, isRight, onRight) {
+  let misses = 0;
+  nodes.forEach(n => n.onclick = () => {
+    if (isRight(n)) { n.classList.add("ok"); setTimeout(onRight, 900); return; }
+    n.classList.remove("shake"); void n.offsetWidth; n.classList.add("shake");
+    ru("Попробуй ещё");
+    if (++misses >= 2) nodes.find(isRight).classList.add("hint");
+  });
+}
+
+function nextButton(go) {
+  const b = $(`<button class="next">▶</button>`);
+  b.onclick = go;
+  return b;
+}
+
+function lesson(i) {
+  const L = LESSONS[i];
+  const snd = VOWELS.includes(L.low) ? TR[L.low] : TR[L.low] + "э";
+  const steps = [];
+
+  // 1. Знакомство
+  steps.push(next => {
+    const big = $(`<button class="card big">${L.up} ${L.low}</button>`);
+    big.onclick = () => say({ hy: L.low });
+    screen("Познакомься с буквой", big, nextButton(next));
+    say(L.intro, "Большая и маленькая.", "Нажми на букву, чтобы послушать ещё.");
+  });
+
+  // 2. Найди букву ×3
+  for (let r = 0; r < 3; r++) steps.push(next => {
+    const lower = r % 2 === 1;
+    const target = lower ? L.low : L.up;
+    const others = shuffle([...ABC].filter(c => c !== L.up)).slice(0, 4).map(c => lower ? c.toLowerCase() : c);
+    const tiles = shuffle([target, ...others]).map(c => $(`<button class="card letter">${c}</button>`));
+    choice(tiles, n => n.textContent === target, next);
+    const grid = $(`<div class="grid"></div>`); grid.append(...tiles);
+    screen("Найди такую же букву", $(`<div class="card big" style="font-size:90px">${target}</div>`), grid);
+    say("Найди такую же букву.");
+  });
+
+  // 3. Слышишь звук? ×3 — одна картинка со звуком среди двух без
+  const yes = shuffle(L.pics.filter(p => p.has)), no = L.pics.filter(p => !p.has);
+  yes.forEach(p => steps.push(next => {
+    const set = shuffle([p, ...shuffle(no).slice(0, 2)]);
+    const cards = set.map(x => $(`<button class="card pic">${picHtml(x.pic)}</button>`));
+    cards.forEach((c, k) => c.dataset.has = set[k].has);
+    choice(cards, n => n.dataset.has === "true", next);
+    const grid = $(`<div class="grid"></div>`); grid.append(...cards);
+    screen(`В каком слове есть звук «${snd}»?`, grid);
+    say(...set.map(x => ({ hy: x.w })), `В каком слове есть звук ${snd}?`);
+  }));
+
+  // 4. Слоги: послушай, потом собери
+  if (L.syll.length) steps.push(next => {
+    const grid = $(`<div class="grid"></div>`);
+    L.syll.forEach(s => { const b = $(`<button class="card letter" style="width:auto;padding:0 20px">${s}</button>`); b.onclick = () => say({ hy: s }); grid.append(b); });
+    screen("Нажимай и слушай", grid, nextButton(next));
+    say("Это слоги. Нажимай на них и слушай.");
+  });
+  L.build.forEach(s => steps.push(next => build(s, null, next)));
+
+  // 5. Слова: собери и узнай значение
+  L.words.forEach(w => steps.push(next => build(w.w, w, next)));
+
+  // Конец
+  steps.push(() => {
+    finish(i);
+    screen("", $(`<div class="party">⭐</div>`), $(`<div class="card big">${L.up}${L.low}</div>`), nextButton(home));
+    say("Молодец! Буква теперь в твоей коллекции!");
+  });
+
+  let k = 0;
+  const run = () => steps[k++](run);
+  run();
+}
+
+function picHtml(pic) {
+  return /\.(png|jpe?g|svg|webp)$/.test(pic) ? `<img src="${pic}" alt="">` : pic;
+}
+
+// Собери слово/слог из букв по порядку. word — {ru, pic} для слова, null для слога.
+function build(target, word, next) {
+  const letters = target.match(/ու|./g);
+  const extra = shuffle([..."ասրկին"].filter(c => !letters.includes(c)))[0];
+  const tiles = shuffle([...letters, extra].filter(Boolean)).map(c => $(`<button class="card tile">${c}</button>`));
+  const slots = letters.map(() => $(`<div class="slot"></div>`));
+  let pos = 0, misses = 0;
+  tiles.forEach(t => t.onclick = () => {
+    if (t.textContent !== letters[pos]) {
+      t.classList.remove("shake"); void t.offsetWidth; t.classList.add("shake");
+      ru("Попробуй ещё");
+      if (++misses >= 2) tiles.find(x => x.textContent === letters[pos] && x.style.visibility !== "hidden")?.classList.add("hint");
+      return;
+    }
+    misses = 0;
+    tiles.forEach(x => x.classList.remove("hint"));
+    hy(letters[pos]);
+    slots[pos].textContent = letters[pos]; slots[pos].classList.add("filled");
+    t.style.visibility = "hidden";
+    if (++pos < letters.length) return;
+    if (!word) { say({ hy: target }, "Молодец!"); setTimeout(next, 1500); return; }
+    app.querySelector(".pic").after($(`<div class="ru">${word.ru}</div>`));
+    tilesRow.remove();
+    app.append(nextButton(next));
+    say({ hy: target }, `Это значит: ${word.ru}.`);
+  });
+  const slotRow = $(`<div class="slots"></div>`); slotRow.append(...slots);
+  const tilesRow = $(`<div class="grid"></div>`); tilesRow.append(...tiles);
+  const head = word ? [$(`<div class="card pic">${picHtml(word.pic)}</div>`)] : [];
+  screen(word ? "Собери слово" : "Собери слог", ...head, slotRow, tilesRow);
+  say(word ? "Собери слово" : "Собери слог", { hy: target });
+}
+
+home();
+</script>
+</body>
+</html>
