@@ -29,6 +29,11 @@
   .syl small, .letter small { font-family: "Nunito", sans-serif; font-size: 20px; color: var(--sky); }
   .pic { flex: 0 0 calc((100% - 12px) / 2); aspect-ratio: 1; font-size: min(24vw, 120px); }
   #app > .pic { flex: none; width: 46%; }
+  .pic .w, .pic small { display: none; }
+  .pic.shown { font-size: min(14vw, 70px); gap: 4px; }
+  .pic.shown .w { display: block; font-size: min(8vw, 34px); }
+  .pic.shown small { display: block; font-family: "Nunito", sans-serif; font-size: 20px; color: var(--sky); }
+  .pic.ok small { color: #fff; }
   .pic img { width: 75%; height: 75%; object-fit: contain; }
   .big { width: 100%; flex: 1; max-height: 520px; font-size: min(36vw, 200px); color: var(--pom); border-bottom-color: #f3b6c8; }
   .target { width: 46%; aspect-ratio: 1; font-size: min(26vw, 140px); color: var(--pom); border-bottom-color: #f3b6c8; cursor: default; }
@@ -126,10 +131,11 @@ function home() {
 document.getElementById("home").onclick = home;
 
 // Задание с выбором: если ошибся дважды — подсвечиваем правильный ответ.
-function choice(nodes, isRight, onRight) {
+function choice(nodes, isRight, onRight, onTap) {
   let misses = 0;
   nodes.forEach(n => n.onclick = () => {
-    if (isRight(n)) { n.classList.add("ok"); setTimeout(onRight, 900); return; }
+    onTap?.(n);
+    if (isRight(n)) { n.classList.add("ok"); setTimeout(onRight, onTap ? 2000 : 900); return; }
     n.classList.remove("shake"); void n.offsetWidth; n.classList.add("shake");
     ru("Попробуй ещё");
     if (++misses >= 2) nodes.find(isRight).classList.add("hint");
@@ -171,9 +177,11 @@ function lesson(i) {
   const yes = shuffle(L.pics.filter(p => p.has)), no = L.pics.filter(p => !p.has);
   yes.forEach(p => steps.push(next => {
     const set = shuffle([p, ...shuffle(no).slice(0, 2)]);
-    const cards = set.map(x => $(`<button class="card pic">${picHtml(x.pic)}</button>`));
+    const cards = set.map(x => $(`<button class="card pic">${picHtml(x.pic)}<span class="w">${x.w}</span><small>${translit(x.w)}</small></button>`));
     cards.forEach((c, k) => c.dataset.has = set[k].has);
-    choice(cards, n => n.dataset.has === "true", next);
+    choice(cards, n => n.dataset.has === "true", next, n => {
+      n.classList.add("shown"); speechSynthesis.cancel(); hy(set[cards.indexOf(n)].w);
+    });
     const grid = $(`<div class="grid"></div>`); grid.append(...cards);
     screen(`В каком слове есть звук «${snd}»?`, grid);
     say(...set.map(x => ({ hy: x.w })), `В каком слове есть звук ${snd}?`);
@@ -228,7 +236,7 @@ function build(target, word, next) {
     t.style.visibility = "hidden";
     if (++pos < letters.length) return;
     if (!word) { say({ hy: target }, "Молодец!"); setTimeout(next, 1500); return; }
-    app.querySelector(".pic").after($(`<div class="ru">${word.ru}</div>`));
+    app.querySelector(".pic").after($(`<div class="ru">${translit(target)} — ${word.ru}</div>`));
     tilesRow.remove();
     app.append(nextButton(next));
     say({ hy: target }, `Это значит: ${word.ru}.`);
