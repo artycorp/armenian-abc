@@ -75,10 +75,9 @@
 <script>
 const ABC = "ԱԲԳԴԵԶԷԸԹԺԻԼԽԾԿՀՁՂՃՄՅՆՇՈՉՊՋՌՍՎՏՐՑՓՔՕՖ";
 const TR = { ա:"а",բ:"б",գ:"г",դ:"д",ե:"е",զ:"з",է:"э",ը:"ы",թ:"т",ժ:"ж",ի:"и",լ:"л",խ:"х",ծ:"ц",կ:"к",
-  հ:"х",ձ:"дз",ղ:"г",ճ:"ч",մ:"м",յ:"й",ն:"н",շ:"ш",ո:"о",չ:"ч",պ:"п",ջ:"дж",ռ:"р",ս:"с",վ:"в",տ:"т",
-  ր:"р",ց:"ц",փ:"п",ք:"к",օ:"о",ֆ:"ф",և:"ев" };
-const translit = w => w.toLowerCase().replace(/ու/g, "у").replace(/./g, c => TR[c] ?? c);
-const VOWELS = "աեէըիոօ";
+  հ:"х",ձ:"дз",ղ:"гх",ճ:"ч",մ:"м",յ:"й",ն:"н",շ:"ш",ո:"о",չ:"ч",պ:"п",ջ:"дж",ռ:"р",ս:"с",վ:"в",տ:"т",
+  ր:"р",ց:"ц",փ:"п",ք:"к",օ:"о",ֆ:"ф",ւ:"в",և:"ев" };
+const translit = w => w.toLowerCase().replace(/ու/g, "у").replace(/^ո/, "во").replace(/./g, c => TR[c] ?? c);
 const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
 const $ = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
 const app = document.getElementById("app");
@@ -151,7 +150,7 @@ function nextButton(go) {
 
 function lesson(i) {
   const L = LESSONS[i];
-  const snd = VOWELS.includes(L.low) ? TR[L.low] : TR[L.low] + "э";
+  const snd = TR[L.low];
   const steps = [];
 
   // 1. Знакомство
