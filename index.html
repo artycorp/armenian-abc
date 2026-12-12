@@ -111,15 +111,26 @@ const utter = (text, lang) => {
   if (voice) u.voice = voice;
   u.lang = lang; u.rate = 0.85;
   speechSynthesis.speak(u);
+  return u;
 };
 const ru = (text) => utter(text, "ru-RU");
 const hyTTS = (w) => hyVoice ? utter(w, "hy-AM") : utter(translit(w), "ru-RU");
 // Одна буква — живая запись названия (snd/: «сэ», «кэн»), слово — синтезатор.
 const hy = (w) => /^(ու|.)$/.test(w) ? new Audio(`snd/${w}.mp3?v=2`).play().catch(() => hyTTS(w)) : hyTTS(w);
-// Последовательность фраз: строки по-русски, {hy:"..."} — по-армянски.
-let replay = () => {};
+// Последовательность фраз: строки по-русски, {hy:"..."} — по-армянски (одна буква — запись названия),
+// {tts:"..."} — синтезатором (звук, не название), число — пауза в мс после предыдущей фразы.
+let replay = () => {}, pauseT, held;
+const speak = (parts) => {
+  const k = parts.findIndex(p => typeof p === "number");
+  let u;
+  (k < 0 ? parts : parts.slice(0, k)).forEach(p => u = typeof p === "string" ? ru(p) : p.tts ? hyTTS(p.tts) : hy(p.hy));
+  if (k < 0) return;
+  const go = () => pauseT = setTimeout(() => speak(parts.slice(k + 1)), parts[k]);
+  // held: Chrome теряет onend, если на фразу не осталось ссылок.
+  u instanceof SpeechSynthesisUtterance ? (held = u).onend = go : go();
+};
 const say = (...parts) => {
-  replay = () => { speechSynthesis.cancel(); parts.forEach(p => typeof p === "string" ? ru(p) : hy(p.hy)); };
+  replay = () => { speechSynthesis.cancel(); clearTimeout(pauseT); speak(parts); };
   replay();
 };
 document.getElementById("again").onclick = () => replay();
@@ -200,9 +211,11 @@ function lesson(i) {
   // 1. Знакомство
   steps.push(next => {
     const big = $(`<button class="card big">${L.up} ${L.low}</button>`);
-    big.onclick = () => say({ hy: L.low });
+    // Звук, а не название: гласную — как есть, согласную — со слогом «а» (одна «с» у синтезатора звучит как «эс»).
+    const sound = { tts: /^(ու|[աիըեէոօ])$/.test(L.low) ? L.low : L.low + "ա" };
+    big.onclick = () => say(sound);
     screen("Познакомься с буквой", big, nextButton(next));
-    say(L.intro, "Большая и маленькая.", "Нажми на букву, чтобы послушать ещё.");
+    say(L.intro, "Давай послушаем.", 700, sound, "Большая и маленькая.", "Нажми на букву, чтобы послушать ещё.");
   });
 
   // 2. Найди букву ×3
