@@ -91,6 +91,7 @@ const translit = w => w.toLowerCase().replace(/ու/g, "у").replace(/^ո/, "в�
 const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
 const $ = (html) => { const t = document.createElement("template"); t.innerHTML = html.trim(); return t.content.firstChild; };
 const app = document.getElementById("app");
+let known = [];
 
 // --- голос ---
 let ruVoice, hyVoice;
@@ -119,24 +120,39 @@ document.getElementById("again").onclick = () => replay();
 
 // --- прогресс ---
 const done = () => +localStorage.getItem("done") || 0;
-const finish = (i) => localStorage.setItem("done", Math.max(done(), i + 1));
+const finish = (i) => { localStorage.setItem("done", Math.max(done(), i + 1)); remember(LESSONS[i].low, 0); };
+
+// Память о буквах: m — сколько ошибок не отыграно, t — когда повторял.
+const mem = () => JSON.parse(localStorage.getItem("mem") || "{}");
+function remember(low, misses) {
+  const all = mem(), m = all[low]?.m ?? 0;
+  all[low] = { m: misses ? m + misses : Math.max(0, m - 1), t: Date.now() };
+  localStorage.setItem("mem", JSON.stringify(all));
+}
+// Кого повторять первым: ошибка = 1 очко, день без повторения = 1 очко (не больше 7), random — чтобы не по кругу.
+function forgotten(n) {
+  const all = mem(), score = l => (all[l]?.m ?? 0) + Math.min(7, (Date.now() - (all[l]?.t ?? 0)) / 864e5) + Math.random();
+  return LESSONS.slice(0, done()).map(l => [score(l.low), l]).sort((a, b) => b[0] - a[0]).slice(0, n).map(p => p[1]);
+}
 
 // --- экраны ---
 function screen(caption, ...nodes) {
   app.replaceChildren($(`<div class="prompt">${caption}</div>`), ...nodes);
-  document.getElementById("stars").textContent = "⭐".repeat(done());
+  document.getElementById("stars").textContent = done() ? `⭐ ${done()}` : "";
 }
 
 function home() {
-  const grid = $(`<div class="grid two"></div>`);
+  const grid = $(`<div class="grid"></div>`);
   LESSONS.forEach((l, i) => {
     const state = i < done() ? "done" : i === done() ? "" : "locked";
     const b = $(`<button class="card letter ${state}">${l.low}<small>${state === "done" ? "⭐" : state ? "🔒" : "&nbsp;"}</small></button>`);
     b.onclick = () => lesson(i);
     grid.append(b);
   });
-  screen("Выбери букву", grid, $(`<svg class="ararat" viewBox="0 0 400 120" aria-hidden="true"><path d="M0 120 L120 40 L150 52 L210 10 L300 70 L330 58 L400 100 L400 120Z" fill="#2B5FCC"/><path d="M178 32 L210 10 L240 30 L226 26 L212 34 L198 26Z M108 48 L120 40 L132 45 L122 48Z" fill="#fff"/></svg>`));
-  say(done() === 0 ? "Привет! Давай учить армянские буквы. Нажми на первую букву." : "Выбери букву.");
+  const rev = $(`<button class="say">🔁 Повторим</button>`);
+  rev.onclick = review;
+  screen("Выбери букву", grid, ...(done() >= 3 ? [rev] : []), $(`<svg class="ararat" viewBox="0 0 400 120" aria-hidden="true"><path d="M0 120 L120 40 L150 52 L210 10 L300 70 L330 58 L400 100 L400 120Z" fill="#2B5FCC"/><path d="M178 32 L210 10 L240 30 L226 26 L212 34 L198 26Z M108 48 L120 40 L132 45 L122 48Z" fill="#fff"/></svg>`));
+  say(done() === 0 ? "Привет! Давай учить армянские буквы. Нажми на первую букву." : done() >= 3 ? "Выбери новую букву или повтори старые." : "Выбери букву.");
 }
 document.getElementById("home").onclick = home;
 
@@ -171,7 +187,8 @@ function nextButton(go) {
 
 function lesson(i) {
   const L = LESSONS[i];
-  const snd = TR[L.low];
+  const snd = translit(L.low);
+  known = LESSONS.slice(0, i + 1).map(l => l.low);
   const steps = [];
 
   // 1. Знакомство
@@ -227,9 +244,29 @@ function lesson(i) {
     say("Молодец! Буква теперь в твоей коллекции!");
   });
 
-  let k = 0;
-  const run = () => steps[k++](run);
-  run();
+  run(steps);
+}
+
+const run = (steps, k = 0) => steps[k](() => run(steps, k + 1));
+
+// Повторение: 6 самых «забытых» букв, по каждой — выбери, как она читается.
+function review() {
+  const sounds = [...new Set(LESSONS.slice(0, done()).map(l => translit(l.low)))];
+  const steps = forgotten(6).map(L => next => {
+    const snd = translit(L.low);
+    const btns = shuffle([snd, ...shuffle(sounds.filter(s => s !== snd)).slice(0, 2)]).map(s => $(`<button class="card syl">${s}</button>`));
+    let misses = 0;
+    choice(btns, n => n.textContent === snd, () => { remember(L.low, misses); next(); },
+      n => { if (n.textContent === snd) { speechSynthesis.cancel(); hy(L.low); } else misses++; }, 1500);
+    const grid = $(`<div class="grid"></div>`); grid.append(...btns);
+    screen("Как читается эта буква?", $(`<div class="card target">${Math.random() < .5 ? L.up : L.low}</div>`), grid);
+    say("Как читается эта буква?");
+  });
+  steps.push(() => {
+    screen("", $(`<div class="party">⭐</div>`), nextButton(home));
+    say("Молодец! Повторили!");
+  });
+  run(steps);
 }
 
 function picHtml(pic) {
@@ -239,7 +276,7 @@ function picHtml(pic) {
 // Собери слово/слог из букв по порядку. word — {ru, pic} для слова, null для слога.
 function build(target, word, next) {
   const letters = target.match(/ու|./g);
-  const extra = shuffle([..."ասրկին"].filter(c => !letters.includes(c)))[0];
+  const extra = shuffle(known.filter(c => !letters.includes(c)))[0];
   const tiles = shuffle([...letters, extra].filter(Boolean)).map(c => $(`<button class="card tile">${c}</button>`));
   const slots = letters.map(() => $(`<div class="slot"></div>`));
   let pos = 0, misses = 0;
