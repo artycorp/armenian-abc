@@ -97,7 +97,8 @@ let known = [];
 let ruVoice, hyVoice;
 const pickVoices = () => {
   const vs = speechSynthesis.getVoices();
-  ruVoice = vs.find(v => v.lang.startsWith("ru"));
+  // Google-голос (сетевой) звучит лучше системных: Milena в Chrome на Mac с английской системой говорит невнятно.
+  ruVoice = vs.find(v => v.lang.startsWith("ru") && /Google/.test(v.name)) ?? vs.find(v => v.lang.startsWith("ru"));
   hyVoice = vs.find(v => v.lang.startsWith("hy"));
 };
 pickVoices();
