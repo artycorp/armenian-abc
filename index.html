@@ -111,7 +111,7 @@ const utter = (text, voice, lang) => {
 const ru = (text) => utter(text, ruVoice, "ru-RU");
 const hyTTS = (w) => hyVoice ? utter(w, hyVoice, "hy-AM") : utter(translit(w), ruVoice, "ru-RU");
 // Одна буква — живая запись названия (snd/: «сэ», «кэн»), слово — синтезатор.
-const hy = (w) => /^(ու|.)$/.test(w) ? new Audio(`snd/${w}.mp3`).play().catch(() => hyTTS(w)) : hyTTS(w);
+const hy = (w) => /^(ու|.)$/.test(w) ? new Audio(`snd/${w}.mp3?v=2`).play().catch(() => hyTTS(w)) : hyTTS(w);
 // Последовательность фраз: строки по-русски, {hy:"..."} — по-армянски.
 let replay = () => {};
 const say = (...parts) => {
