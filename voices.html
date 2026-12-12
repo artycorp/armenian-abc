@@ -7,6 +7,7 @@
 <p>Нажмите кнопку, потом сделайте снимок экрана.</p>
 <button id="b" style="font-size: 22px; padding: 12px 20px">Проверить голоса</button>
 <button id="b2" style="font-size: 22px; padding: 12px 20px; margin-top: 12px">Без выбора голоса</button>
+<div id="each" style="margin-top: 12px"></div>
 <pre id="out" style="white-space: pre-wrap"></pre>
 <script>
 document.getElementById("b").onclick = () => {
@@ -27,6 +28,17 @@ document.getElementById("b2").onclick = () => {
   u.lang = "ru-RU";
   speechSynthesis.speak(u);
 };
+// По кнопке на каждый русский голос — услышать, какой работает.
+const each = () => {
+  const box = document.getElementById("each"); box.replaceChildren();
+  speechSynthesis.getVoices().filter(v => v.lang.replace("_", "-").startsWith("ru")).forEach(v => {
+    const b = document.createElement("button");
+    b.textContent = "▶ " + v.name; b.style.cssText = "display:block;font-size:22px;padding:12px 20px;margin-top:8px";
+    b.onclick = () => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance("Найди такую же букву. А. Кар."); u.voice = v; u.lang = v.lang; speechSynthesis.speak(u); };
+    box.append(b);
+  });
+};
+each(); speechSynthesis.onvoiceschanged = each;
 </script>
 </body>
 </html>
