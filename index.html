@@ -82,6 +82,7 @@
 </header>
 <main id="app"></main>
 <script src="lessons.js"></script>
+<script src="rec.js"></script>
 <script>
 const ABC = "ԱԲԳԴԵԶԷԸԹԺԻԼԽԾԿՀՁՂՃՄՅՆՇՈՉՊՋՌՍՎՏՐՑՓՔՕՖ";
 const TR = { ա:"а",բ:"б",գ:"г",դ:"д",ե:"е",զ:"з",է:"э",ը:"ы",թ:"т",ժ:"ж",ի:"и",լ:"л",խ:"х",ծ:"ц",կ:"к",
@@ -113,26 +114,29 @@ const utter = (text, lang) => {
   speechSynthesis.speak(u);
   return u;
 };
-const ru = (text) => utter(text, "ru-RU");
-const hyTTS = (w) => hyVoice ? utter(w, "hy-AM") : utter(translit(w), "ru-RU");
-// Одна буква — живая запись названия (snd/: «сэ», «кэн»), слово — синтезатор.
-const hy = (w) => /^(ու|.)$/.test(w) ? new Audio(`snd/${w}.mp3?v=2`).play().catch(() => hyTTS(w)) : hyTTS(w);
-// Последовательность фраз: строки по-русски, {hy:"..."} — по-армянски (одна буква — запись названия),
-// {tts:"..."} — синтезатором (звук, не название), число — пауза в мс после предыдущей фразы.
-let replay = () => {}, pauseT, held;
-const speak = (parts) => {
-  const k = parts.findIndex(p => typeof p === "number");
-  let u;
-  (k < 0 ? parts : parts.slice(0, k)).forEach(p => u = typeof p === "string" ? ru(p) : p.tts ? hyTTS(p.tts) : hy(p.hy));
-  if (k < 0) return;
-  const go = () => pauseT = setTimeout(() => speak(parts.slice(k + 1)), parts[k]);
-  // held: Chrome теряет onend, если на фразу не осталось ссылок.
-  u instanceof SpeechSynthesisUtterance ? (held = u).onend = go : go();
+// Речь — очередь кусочков: строка — по-русски, {hy:"..."} — по-армянски (одна буква — запись названия из snd/),
+// {tts:"..."} — звук, а не название, число — пауза в мс. Сначала ищем запись Gemini (rec/, список в rec.js),
+// нет записи или она не играет — синтезатор.
+const REC = window.REC || {};
+let gen = 0, cur, held, replay = () => {};
+const sleep = ms => new Promise(ok => setTimeout(ok, ms));
+// held: Chrome теряет onend, если на фразу не осталось ссылок.
+const tts = (text, lang) => new Promise(ok => { held = utter(text, lang); held.onend = held.onerror = ok; });
+const hyTTS = w => hyVoice ? tts(w, "hy-AM") : tts(translit(w), "ru-RU");
+const audio = src => new Promise((ok, fail) => { cur = new Audio(src); cur.onended = ok; cur.onerror = fail; cur.play().catch(fail); });
+const part = p => {
+  const [lang, text] = typeof p === "string" ? ["ru", p] : ["hy", p.tts ?? p.hy];
+  const id = REC[`${lang}:${text}`], fallback = () => lang === "ru" ? tts(text, "ru-RU") : hyTTS(text);
+  if (id) return audio(`rec/${id}.mp3`).catch(fallback);
+  if (p.hy && /^(ու|.)$/.test(p.hy)) return audio(`snd/${p.hy}.mp3?v=2`).catch(fallback);
+  return fallback();
 };
-const say = (...parts) => {
-  replay = () => { speechSynthesis.cancel(); clearTimeout(pauseT); speak(parts); };
-  replay();
+const speak = async (parts) => {
+  const g = ++gen; speechSynthesis.cancel(); cur?.pause();
+  for (const p of parts) { if (g !== gen) return; await (typeof p === "number" ? sleep(p) : part(p)); }
 };
+const now = (...parts) => speak(parts);  // сказать сразу, перебив текущее, кнопку 🔁 не трогает
+const say = (...parts) => { replay = () => speak(parts); replay(); };
 document.getElementById("again").onclick = () => replay();
 
 // --- прогресс ---
@@ -181,7 +185,7 @@ function choice(nodes, isRight, onRight, onTap, delay = 900) {
     onTap?.(n);
     if (isRight(n)) { solved = true; n.classList.add("ok"); delay > 2000 ? autoNext(onRight, delay) : setTimeout(onRight, delay); return; }
     n.classList.remove("shake"); void n.offsetWidth; n.classList.add("shake");
-    ru("Попробуй ещё");
+    now("Попробуй ещё");
     if (++misses >= 2) nodes.find(isRight).classList.add("hint");
   });
 }
@@ -224,7 +228,7 @@ function lesson(i) {
     const target = lower ? L.low : L.up;
     const others = shuffle([...ABC].filter(c => c !== L.up)).slice(0, 4).map(c => lower ? c.toLowerCase() : c);
     const tiles = shuffle([target, ...others]).map(c => $(`<button class="card letter">${c}</button>`));
-    choice(tiles, n => n.textContent === target, next, n => { if (n.textContent === target) { speechSynthesis.cancel(); hy(L.low); } }, 1800);
+    choice(tiles, n => n.textContent === target, next, n => { if (n.textContent === target) { now({ hy: L.low }); } }, 1800);
     const grid = $(`<div class="grid"></div>`); grid.append(...tiles);
     screen("Найди такую же букву", $(`<div class="card target">${target}<small>${snd}</small></div>`), grid);
     say("Найди такую же букву.");
@@ -237,7 +241,7 @@ function lesson(i) {
     const cards = set.map(x => $(`<button class="card pic">${picHtml(x.pic)}<span class="w">${x.w}</span><small>${translit(x.w)}</small></button>`));
     cards.forEach((c, k) => c.dataset.has = set[k].has);
     choice(cards, n => n.dataset.has === "true", next, n => {
-      n.classList.add("shown"); speechSynthesis.cancel(); hy(set[cards.indexOf(n)].w);
+      n.classList.add("shown"); now({ hy: set[cards.indexOf(n)].w });
     }, 5000);
     const grid = $(`<div class="grid"></div>`); grid.append(...cards);
     screen(`В каком слове есть звук «${snd}»?`, $(`<div class="card target mini">${L.up} ${L.low}<small>${snd}</small></div>`), grid);
@@ -276,7 +280,7 @@ function review() {
     const btns = shuffle([snd, ...shuffle(sounds.filter(s => s !== snd)).slice(0, 2)]).map(s => $(`<button class="card syl">${s}</button>`));
     let misses = 0;
     choice(btns, n => n.textContent === snd, () => { remember(L.low, misses); next(); },
-      n => { if (n.textContent === snd) { speechSynthesis.cancel(); hy(L.low); } else misses++; }, 1500);
+      n => { if (n.textContent === snd) { now({ hy: L.low }); } else misses++; }, 1500);
     const grid = $(`<div class="grid"></div>`); grid.append(...btns);
     screen("Как читается эта буква?", $(`<div class="card target">${Math.random() < .5 ? L.up : L.low}</div>`), grid);
     say("Как читается эта буква?");
@@ -302,14 +306,14 @@ function build(target, word, next) {
   tiles.forEach(t => t.onclick = () => {
     if (t.textContent !== letters[pos]) {
       t.classList.remove("shake"); void t.offsetWidth; t.classList.add("shake");
-      ru("Попробуй ещё");
+      now("Попробуй ещё");
       if (++misses >= 2) tiles.find(x => x.textContent === letters[pos] && x.style.visibility !== "hidden")?.classList.add("hint");
       return;
     }
     misses = 0;
     tiles.forEach(x => x.classList.remove("hint"));
     // Записи букв — это названия («сэ»), поэтому читаем собранное: «կա», «կար»… Одну букву и целое слово не озвучиваем здесь.
-    if (pos > 0 && pos + 1 < letters.length) { speechSynthesis.cancel(); hyTTS(letters.slice(0, pos + 1).join("")); }
+    if (pos > 0 && pos + 1 < letters.length) { now({ tts: letters.slice(0, pos + 1).join("") }); }
     slots[pos].textContent = letters[pos]; slots[pos].classList.add("filled");
     t.style.visibility = "hidden";
     if (++pos < letters.length) return;
