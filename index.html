@@ -109,7 +109,9 @@ const utter = (text, voice, lang) => {
   speechSynthesis.speak(u);
 };
 const ru = (text) => utter(text, ruVoice, "ru-RU");
-const hy = (w) => hyVoice ? utter(w, hyVoice, "hy-AM") : utter(translit(w), ruVoice, "ru-RU");
+const hyTTS = (w) => hyVoice ? utter(w, hyVoice, "hy-AM") : utter(translit(w), ruVoice, "ru-RU");
+// Одна буква — живая запись (snd/), слово — синтезатор.
+const hy = (w) => /^(ու|.)$/.test(w) ? new Audio(`snd/${w}.mp3`).play().catch(() => hyTTS(w)) : hyTTS(w);
 // Последовательность фраз: строки по-русски, {hy:"..."} — по-армянски.
 let replay = () => {};
 const say = (...parts) => {
@@ -289,7 +291,7 @@ function build(target, word, next) {
     }
     misses = 0;
     tiles.forEach(x => x.classList.remove("hint"));
-    hy(letters[pos]);
+    if (pos + 1 < letters.length) hy(letters[pos]); // на последней букве звучит всё слово
     slots[pos].textContent = letters[pos]; slots[pos].classList.add("filled");
     t.style.visibility = "hidden";
     if (++pos < letters.length) return;
