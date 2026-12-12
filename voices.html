@@ -6,6 +6,7 @@
 <body style="font: 18px system-ui; padding: 16px">
 <p>Нажмите кнопку, потом сделайте снимок экрана.</p>
 <button id="b" style="font-size: 22px; padding: 12px 20px">Проверить голоса</button>
+<button id="b2" style="font-size: 22px; padding: 12px 20px; margin-top: 12px">Без выбора голоса</button>
 <pre id="out" style="white-space: pre-wrap"></pre>
 <script>
 document.getElementById("b").onclick = () => {
@@ -19,6 +20,11 @@ document.getElementById("b").onclick = () => {
     vs.filter(v => /^(ru|hy|en)/.test(v.lang)).map(v => v.lang + "  " + v.name).join("\n");
   const u = new SpeechSynthesisUtterance("Найди такую же букву. А. Кар.");
   if (ru) u.voice = ru; u.lang = "ru-RU";
+  speechSynthesis.speak(u);
+};
+document.getElementById("b2").onclick = () => {
+  const u = new SpeechSynthesisUtterance("Найди такую же букву. А. Кар.");
+  u.lang = "ru-RU";
   speechSynthesis.speak(u);
 };
 </script>

@@ -102,14 +102,17 @@ const pickVoices = () => {
 };
 pickVoices();
 speechSynthesis.onvoiceschanged = pickVoices;
-const utter = (text, voice, lang) => {
-  const u = new SpeechSynthesisUtterance(text);
+// Голос выбираем в момент речи: Android Chrome отдаёт список голосов не сразу,
+// а без явного голоса говорит голосом по умолчанию (бывает ассамский) с русским текстом.
+const utter = (text, lang) => {
+  if (!ruVoice) pickVoices();
+  const u = new SpeechSynthesisUtterance(text), voice = lang === "hy-AM" ? hyVoice : ruVoice;
   if (voice) u.voice = voice;
   u.lang = lang; u.rate = 0.85;
   speechSynthesis.speak(u);
 };
-const ru = (text) => utter(text, ruVoice, "ru-RU");
-const hyTTS = (w) => hyVoice ? utter(w, hyVoice, "hy-AM") : utter(translit(w), ruVoice, "ru-RU");
+const ru = (text) => utter(text, "ru-RU");
+const hyTTS = (w) => hyVoice ? utter(w, "hy-AM") : utter(translit(w), "ru-RU");
 // Одна буква — живая запись названия (snd/: «сэ», «кэн»), слово — синтезатор.
 const hy = (w) => /^(ու|.)$/.test(w) ? new Audio(`snd/${w}.mp3?v=2`).play().catch(() => hyTTS(w)) : hyTTS(w);
 // Последовательность фраз: строки по-русски, {hy:"..."} — по-армянски.
