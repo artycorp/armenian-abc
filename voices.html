@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Голоса</title>
+<body style="font: 18px system-ui; padding: 16px">
+<p>Нажмите кнопку, потом сделайте снимок экрана.</p>
+<button id="b" style="font-size: 22px; padding: 12px 20px">Проверить голоса</button>
+<pre id="out" style="white-space: pre-wrap"></pre>
+<script>
+document.getElementById("b").onclick = () => {
+  const vs = speechSynthesis.getVoices();
+  const ru = vs.find(v => v.lang.startsWith("ru")), hy = vs.find(v => v.lang.startsWith("hy"));
+  document.getElementById("out").textContent =
+    navigator.userAgent + "\n\nВсего голосов: " + vs.length +
+    "\nРусский: " + (ru ? ru.name + " (" + ru.lang + ")" : "НЕТ") +
+    "\nАрмянский: " + (hy ? hy.name + " (" + hy.lang + ")" : "нет") +
+    "\nПо умолчанию: " + (vs.find(v => v.default)?.name || "?") + "\n\n" +
+    vs.filter(v => /^(ru|hy|en)/.test(v.lang)).map(v => v.lang + "  " + v.name).join("\n");
+  const u = new SpeechSynthesisUtterance("Найди такую же букву. А. Кар.");
+  if (ru) u.voice = ru; u.lang = "ru-RU";
+  speechSynthesis.speak(u);
+};
+</script>
+</body>
+</html>
