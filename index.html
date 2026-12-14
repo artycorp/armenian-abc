@@ -102,14 +102,25 @@
   .pic.named small { display: block; font-family: "Nunito", sans-serif; font-size: 20px; line-height: 1.15; color: var(--sky); }
   .pic.named.ok small { color: #fff; }
   .pic .w { text-align: center; line-height: 1.15; }
+  .pic.fresh { font-size: min(12vw, 56px); }
   .pic.fresh .w { font-size: min(6.6vw, 28px); }
   @media (max-width: 359px) { header .round { width: 48px; height: 48px; font-size: 22px; } header .row { gap: 8px; } }
-  .scene { width: 100%; min-height: 150px; padding: 14px; gap: 8px; font-size: min(20vw, 84px); }
+  .tr { font-family: "Nunito", sans-serif; font-weight: 700; font-size: min(5.2vw, 21px); line-height: 1.2; color: #56607f; text-align: center; }
+  .ok .tr { color: #fff; }
+  .phrase.read .tr { display: none; }
+  .phrase.read.hinted .tr, .phrase.read.shown .tr { display: block; }
+  #app > .pic.wide .tr { font-size: 26px; }
+  .target.word { position: relative; gap: 8px; cursor: pointer; }
+  .target.word .tr { display: none; font-size: 30px; }
+  .target.word.shown .tr { display: block; }
+  .scene { width: 100%; min-height: 120px; padding: 10px; gap: 6px 10px; font-size: min(17vw, 68px); flex-flow: row wrap; align-content: center; }
+  .scene .w { width: 100%; text-align: center; }
   .scene .w, .phrase .w { font-size: min(8vw, 34px); line-height: 1.15; }
   .scene small, .phrase small { font-family: "Nunito", sans-serif; font-size: 20px; color: var(--sky); }
   .phrases { display: flex; flex-direction: column; gap: 12px; width: 100%; margin: auto 0; }
   .phrases > div { display: flex; gap: 10px; align-items: center; }
-  .phrase { flex: 1; min-height: 76px; padding: 10px; gap: 4px; }
+  .phrase { flex: 1; min-height: 76px; padding: 8px; gap: 4px 10px; flex-flow: row wrap; align-content: center; }
+  .phrase .w { width: 100%; }
   .phrase small { display: none; }
   .phrase.shown small { display: block; }
   .phrase.ok small { color: #fff; }
@@ -142,6 +153,7 @@ const TR = { ա:"а",բ:"б",գ:"г",դ:"д",ե:"е",զ:"з",է:"э",ը:"ы",թ:
   հ:"х",ձ:"дз",ղ:"гх",ճ:"ч",մ:"м",յ:"й",ն:"н",շ:"ш",ո:"о",չ:"ч",պ:"п",ջ:"дж",ռ:"р",ս:"с",վ:"в",տ:"т",
   ր:"р",ց:"ц",փ:"п",ք:"к",օ:"о",ֆ:"ф",ւ:"в",և:"ев" };
 const translit = w => w.toLowerCase().replace(/ու/g, "у").replace(/^ո/, "во").replace(/./g, c => TR[c] ?? c);
+const heard = w => `<span class="tr">[${SOUNDS[w] ?? translit(w)}]</span>`;  // как звучит русскими буквами
 const shuffle = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(p => p[1]);
 const letters = w => w.match(/ու|./g);
 const PIC = Object.fromEntries(WORDS.map(x => [x.w, x.pic]));
@@ -430,7 +442,7 @@ const aloud = () => run([...sayTasks(5), () => trophy(aloud)]);
 
 const REC_SEC = 3;
 function sayWord(x, next) {
-  const card = $(`<button class="card pic shown wide">${picHtml(x.pic)}<span class="w">${x.w}</span><small>${x.ru}</small></button>`);
+  const card = $(`<button class="card pic shown wide">${picHtml(x.pic)}<span class="w">${x.w}</span><small>${x.ru}</small>${heard(x.w)}</button>`);
   const mic = $(`<button class="say">🎤 Скажи сам</button>`), word = { hy: x.w, el: card };
   card.onclick = () => now(word);
   const said = (...mine) => {
@@ -551,7 +563,7 @@ function talk() {
   const fresh = seen < TALK.length ? TALK[seen] : { words: shuffle(all.flatMap(p => p.words)).slice(0, 3),
     scenes: shuffle(all.flatMap(p => p.scenes)).slice(0, 3), say: shuffle(all.map(p => p.say))[0] };
   if (seen < TALK.length) steps.push(next => {
-    const cards = fresh.words.map(x => $(`<button class="card pic shown fresh">${x.pic}<span class="w">${x.w}</span><small>${x.ru}</small></button>`));
+    const cards = fresh.words.map(x => $(`<button class="card pic shown fresh">${x.pic}<span class="w">${x.w}</span><small>${x.ru}</small>${heard(x.w)}</button>`));
     const word = i => ({ hy: fresh.words[i].w, el: cards[i] });
     cards.forEach((c, i) => c.onclick = () => now(word(i)));
     const grid = $(`<div class="grid"></div>`); grid.append(...cards);
@@ -578,7 +590,7 @@ function hearTalk(x, words, next) {
   say("Послушай и выбери картинку.", { hy: x.w });
 }
 
-// Что скажешь? Фразу из пройденных букв ребёнок читает сам (звук — по 🔊), остальные сразу звучат.
+// Что скажешь? Фразу из пройденных букв ребёнок читает сам (звук и транскрипция — по 🔊), остальные сразу звучат и подписаны.
 const sceneTasks = (scenes, top) => scenes.map(s => next => {
   known = LESSONS.slice(0, done()).map(l => l.low);
   const words = TALK.slice(0, top).flatMap(p => p.words), right = words.find(x => x.w === s.w) ?? s;
@@ -586,19 +598,20 @@ const sceneTasks = (scenes, top) => scenes.map(s => next => {
   const near = x => x.w.split(" ").some(w => s.w.split(" ").includes(w));
   const rest = shuffle(words.filter(x => x.w !== s.w && x.w !== s.not)).sort((a, b) => near(a) - near(b));
   const set = shuffle([right, ...rest.slice(0, 2)]);
-  const cards = set.map(x => $(`<button class="card phrase"><span class="w">${x.w}</span><small>${x.ru}</small></button>`));
+  const cards = set.map(x => $(`<button class="card phrase ${inked(x.w) ? "read" : ""}"><span class="w">${x.w}</span>${heard(x.w)}<small>${x.ru}</small></button>`));
   const word = i => ({ hy: set[i].w, el: cards[i] });
-  const friend = $(`<div class="card scene">${s.pic}${s.q ? `<span class="w">${s.q.w}</span><small>${s.q.ru}</small>` : ""}</div>`);
+  const friend = $(`<div class="card scene">${s.pic}${s.q ? `<span class="w">${s.q.w}</span><small>${s.q.ru}</small>${heard(s.q.w)}` : ""}</div>`);
   choice(cards, c => set[cards.indexOf(c)] === right, next, c => {
     c.classList.add("shown");
     const said = word(cards.indexOf(c));
     if (set[cards.indexOf(c)] !== right) return said;
-    friend.innerHTML = `🧒<span class="w">${s.re.w}</span><small>${s.re.ru}</small>`;
+    friend.innerHTML = `🧒<span class="w">${s.re.w}</span><small>${s.re.ru}</small>${heard(s.re.w)}`;
+    list.replaceChildren(c.parentNode);  // неверные убираем, иначе на невысоком экране «▶» уходит за край
     now(said, 300, { hy: s.re.w, el: friend });
   }, 5000);
   const list = $(`<div class="phrases"></div>`);
   list.append(...cards.map((c, i) => {
-    const ear = $(`<button class="round" title="Послушать">🔊</button>`); ear.onclick = () => now(word(i));
+    const ear = $(`<button class="round" title="Послушать">🔊</button>`); ear.onclick = () => { c.classList.add("hinted"); now(word(i)); };
     const line = $(`<div></div>`); line.append(c, ear); return line;
   }));
   screen(s.ask, friend, list);
@@ -619,7 +632,8 @@ function fillGap(x, next) {
     app.querySelector(".slots").after($(`<div class="ru">${translit(x.w)} — ${x.ru}</div>`));
     say(...meaning(x));
   }, 5000);
-  const pic = x.n ? things(x.n) : $(`<button class="card pic">${picHtml(x.pic)}</button>`); pic.onclick = () => now({ hy: x.w });
+  const pic = x.n ? things(x.n) : $(`<button class="card pic">${picHtml(x.pic)}<small>${translit(x.w)}</small><span class="badge">аб</span></button>`);
+  pic.onclick = () => { pic.classList.add("shown"); now({ hy: x.w }); };
   const row = $(`<div class="slots"></div>`); row.append(...slots);
   const grid = $(`<div class="grid"></div>`); grid.append(...tiles);
   screen("Вставь букву", pic, row, grid);
@@ -639,7 +653,9 @@ function pickPic(x, wrong, next) {
 }
 
 function readWord(x, next) {
-  screen("Прочитай и выбери картинку", $(`<div class="card target word">${x.w}</div>`), pickPic(x, others(x.w, 2), next));
+  const card = $(`<button class="card target word">${x.w}${heard(x.w)}<span class="badge">аб</span></button>`);
+  card.onclick = () => { card.classList.add("shown"); now({ hy: x.w }); };  // не получается прочитать — подсказка
+  screen("Прочитай и выбери картинку", card, pickPic(x, others(x.w, 2), next));
   say("Прочитай слово и выбери картинку.");
 }
 
