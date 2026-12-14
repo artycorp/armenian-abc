@@ -109,7 +109,7 @@
 </head>
 <body>
 <header>
-  <button class="round" id="home" title="Домой">🏠</button>
+  <div class="row"><button class="round" id="home" title="Домой">🏠</button><button class="round" id="nums" title="Цифры">🔢</button></div>
   <div id="stars" style="font-size:24px"></div>
   <button class="round" id="again" title="Повторить">🔊</button>
 </header>
@@ -220,18 +220,17 @@ function home() {
   rev.onclick = review;
   const games = $(`<button class="say">🎮 Игры</button>`);
   games.onclick = play;
-  const nums = $(`<button class="say">🔢 Цифры</button>`);
-  nums.onclick = numbers;
   const today = $(`<button class="say">${days().includes(day()) ? "✅" : "📅"} Задание дня</button>`);
   today.onclick = daily;
   const voice = $(`<button class="say">🎤 Скажи сам</button>`);
   voice.onclick = aloud;
-  const row = $(`<div class="row"></div>`); row.append(...(done() >= 3 ? [today, games, rev, voice] : []), nums);
+  const row = $(`<div class="row"></div>`); if (done() >= 3) row.append(today, games, rev, voice);
   screen("Выбери букву", grid, row, $(`<svg class="ararat" viewBox="0 0 400 120" aria-hidden="true"><path d="M0 120 L120 40 L150 52 L210 10 L300 70 L330 58 L400 100 L400 120Z" fill="#2B5FCC"/><path d="M178 32 L210 10 L240 30 L226 26 L212 34 L198 26Z M108 48 L120 40 L132 45 L122 48Z" fill="#fff"/></svg>`),
     $(`<div class="credit">Картинки: Sergio Palao, <a href="https://arasaac.org">ARASAAC</a>, CC BY-NC-SA, собственность Правительства Арагона</div>`));
   say(done() === 0 ? "Привет! Давай учить армянские буквы. Нажми на первую букву." : done() >= 3 ? "Выбери новую букву или повтори старые." : "Выбери букву.");
 }
 document.getElementById("home").onclick = home;
+document.getElementById("nums").onclick = () => numbers();
 
 // Задание с выбором: если ошибся дважды — подсвечиваем правильный ответ.
 // onTap может вернуть кусочек речи: при ошибке он прозвучит перед «Попробуй ещё».
@@ -240,7 +239,7 @@ function choice(nodes, isRight, onRight, onTap, delay = 900) {
   nodes.forEach(n => n.onclick = () => {
     if (solved) return;
     const said = onTap?.(n);
-    if (isRight(n)) { solved = true; n.classList.add("ok"); delay > 2000 ? autoNext(onRight, delay) : setTimeout(onRight, delay); return; }
+    if (isRight(n)) { solved = true; n.classList.add("ok"); delay > 2000 ? autoNext(onRight, delay) : setTimeout(() => n.isConnected && onRight(), delay); return; }
     n.classList.remove("shake"); void n.offsetWidth; n.classList.add("shake");
     now(...(said ? [said] : []), "Попробуй ещё");
     if (++misses >= 2) nodes.find(isRight).classList.add("hint");
@@ -595,7 +594,7 @@ function build(target, word, next) {
     slots[pos].textContent = ls[pos]; slots[pos].classList.add("filled");
     t.style.visibility = "hidden";
     if (++pos < ls.length) return;
-    if (!word) { say({ hy: target }, "Молодец!"); setTimeout(next, 1500); return; }
+    if (!word) { say({ hy: target }, "Молодец!"); setTimeout(() => t.isConnected && next(), 1500); return; }
     app.querySelector(".pic").after($(`<div class="ru">${translit(target)} — ${word.ru}</div>`));
     tilesRow.remove();
     app.append(nextButton(next));
