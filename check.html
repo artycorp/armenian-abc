@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Проверка армянских фраз</title>
+<style>
+  body { font: 18px/1.4 system-ui, sans-serif; max-width: 640px; margin: 0 auto; padding: 16px 16px 110px; color: #1b2559; background: #fff; }
+  h1 { font-size: 24px; margin: 0 0 8px; } h2 { font-size: 20px; margin: 28px 0 4px; }
+  .item { border-top: 1px solid #d5daea; padding: 12px 0; display: grid; grid-template-columns: 56px 1fr 52px 52px; gap: 10px; align-items: center; }
+  .hy { font-size: 24px; font-weight: 700; } .ru { color: #56607f; font-size: 16px; }
+  button { font: inherit; font-size: 22px; height: 52px; border: 2px solid #c3cae0; border-radius: 12px; background: #fff; cursor: pointer; padding: 0; }
+  .play { background: #ffa726; border-color: #ffa726; }
+  .yes.on { background: #c9f2dd; border-color: #178a57; } .no.on { background: #ffd6e1; border-color: #a3123f; }
+  textarea { grid-column: 1 / -1; font: inherit; padding: 10px; border: 2px solid #a3123f; border-radius: 12px; width: 100%; box-sizing: border-box; }
+  footer { position: fixed; inset: auto 0 0; background: #fff; border-top: 1px solid #d5daea; padding: 12px 16px; display: flex; justify-content: center; }
+  #send { width: 100%; max-width: 640px; background: #1b2559; color: #fff; font-size: 19px; }
+</style>
+</head>
+<body>
+<h1>Проверка армянских фраз</h1>
+<p>Эти фразы учит ребёнок 9 лет, чтобы говорить с детьми во дворе и в школе. Язык нарочно разговорный. Нажмите ▶ и отметьте: <b>✓</b> — дети так говорят и звучит верно, <b>✗</b> — что-то не так. В конце отправьте ответ.</p>
+<main id="list"></main>
+<footer><button id="send"></button></footer>
+<script src="talk.js"></script>
+<script src="rec.js"></script>
+<script>
+// Список берётся из talk.js, отметки хранятся в браузере, ответ уходит обычным сообщением — сервера нет.
+const marks = JSON.parse(localStorage.getItem("check") || "{}"), seen = new Set(), items = [], sound = new Audio();
+const group = (title, list) => {
+  const fresh = list.filter(x => x && !seen.has(x.w) && seen.add(x.w));
+  document.getElementById("list").append(Object.assign(document.createElement("h2"), { textContent: title }));
+  fresh.forEach(x => { items.push(x); row(x); });
+};
+const save = () => {
+  localStorage.setItem("check", JSON.stringify(marks));
+  document.getElementById("send").textContent = `📤 Отправить ответ (${items.filter(x => marks[x.w]).length} из ${items.length})`;
+};
+function row(x) {
+  const el = document.createElement("div"); el.className = "item";
+  el.innerHTML = `<button class="play" aria-label="Послушать">▶</button><div><div class="hy" lang="hy">${x.w}</div><div class="ru">${x.ru}</div></div>
+    <button class="yes" aria-label="Верно">✓</button><button class="no" aria-label="Не так">✗</button>
+    <textarea rows="2" placeholder="Что не так? Как сказать правильно?" hidden></textarea>`;
+  const [play, yes, no] = el.querySelectorAll("button"), note = el.querySelector("textarea");
+  const show = () => { const m = marks[x.w]; yes.classList.toggle("on", m?.ok === true); no.classList.toggle("on", m?.ok === false); note.hidden = m?.ok !== false; };
+  play.onclick = () => { sound.src = `rec/${REC["hy:" + x.w]}.mp3`; sound.play().catch(() => {}); };
+  yes.onclick = () => { marks[x.w] = { ok: true }; show(); save(); };
+  no.onclick = () => { marks[x.w] = { ok: false, note: note.value }; show(); save(); note.focus(); };
+  note.oninput = () => { marks[x.w].note = note.value; save(); };
+  note.value = marks[x.w]?.note ?? ""; show();
+  document.getElementById("list").append(el);
+}
+const scenes = TALK.flatMap(p => p.scenes);
+group("Слова", TALK.flatMap(p => p.words));
+group("Фразы", [...scenes.filter(s => s.ru), ...TALK.map(p => p.say)]);
+group("Что говорит друг", scenes.flatMap(s => [s.q, s.re]));
+save();
+document.getElementById("send").onclick = async e => {
+  const bad = items.filter(x => marks[x.w]?.ok === false), left = items.filter(x => !marks[x.w]);
+  const text = [`Проверка фраз: верно ${items.length - bad.length - left.length} из ${items.length}.`,
+    ...bad.map(x => `✗ ${x.w} (${x.ru}): ${marks[x.w].note || "не так"}`),
+    ...(left.length ? [`Не отмечено: ${left.map(x => x.w).join("; ")}`] : [])].join("\n");
+  if (navigator.share && matchMedia("(pointer: coarse)").matches) return navigator.share({ text }).catch(() => {});
+  try { await navigator.clipboard.writeText(text); e.target.textContent = "✓ Скопировано, вставьте в сообщение"; } catch { prompt("Скопируйте ответ:", text); }
+};
+</script>
+</body>
+</html>

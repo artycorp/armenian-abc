@@ -98,6 +98,21 @@
   .num .w .on { color: var(--pom); }
   .num .w small { font-size: 15px; height: 20px; }
   .num.ok .w, .num.ok .w .on { color: #fff; }
+  .pic.named { font-size: min(17vw, 84px); gap: 8px; }
+  .pic.named small { display: block; font-family: "Nunito", sans-serif; font-size: 20px; line-height: 1.15; color: var(--sky); }
+  .pic.named.ok small { color: #fff; }
+  .pic .w { text-align: center; line-height: 1.15; }
+  .pic.fresh .w { font-size: min(6.6vw, 28px); }
+  @media (max-width: 359px) { header .round { width: 48px; height: 48px; font-size: 22px; } header .row { gap: 8px; } }
+  .scene { width: 100%; min-height: 150px; padding: 14px; gap: 8px; font-size: min(20vw, 84px); }
+  .scene .w, .phrase .w { font-size: min(8vw, 34px); line-height: 1.15; }
+  .scene small, .phrase small { font-family: "Nunito", sans-serif; font-size: 20px; color: var(--sky); }
+  .phrases { display: flex; flex-direction: column; gap: 12px; width: 100%; margin: auto 0; }
+  .phrases > div { display: flex; gap: 10px; align-items: center; }
+  .phrase { flex: 1; min-height: 76px; padding: 10px; gap: 4px; }
+  .phrase small { display: none; }
+  .phrase.shown small { display: block; }
+  .phrase.ok small { color: #fff; }
   .week { display: flex; gap: 8px; justify-content: center; color: #fff; font-size: 18px; text-align: center; }
   .week span { display: block; font-size: 30px; }
   .count { width: 100%; padding: 16px 8px; cursor: default; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
@@ -112,13 +127,14 @@
 </head>
 <body>
 <header>
-  <div class="row"><button class="round" id="home" title="Домой">🏠</button><button class="round" id="nums" title="Цифры">🔢</button></div>
+  <div class="row"><button class="round" id="home" title="Домой">🏠</button><button class="round" id="nums" title="Цифры">🔢</button><button class="round" id="talk" title="Говорим">💬</button></div>
   <div id="stars" style="font-size:24px"></div>
   <button class="round" id="again" title="Повторить">🔊</button>
 </header>
 <main id="app"></main>
 <script src="lessons.js"></script>
 <script src="words.js"></script>
+<script src="talk.js"></script>
 <script src="rec.js"></script>
 <script>
 const ABC = "ԱԲԳԴԵԶԷԸԹԺԻԼԽԾԿՀՁՂՃՄՅՆՇՈՉՊՋՌՍՎՏՐՑՓՔՕՖ";
@@ -236,6 +252,7 @@ function home() {
 }
 document.getElementById("home").onclick = home;
 document.getElementById("nums").onclick = () => numbers();
+document.getElementById("talk").onclick = () => talk();
 
 // Задание с выбором: если ошибся дважды — подсвечиваем правильный ответ.
 // onTap может вернуть кусочек речи: при ошибке он прозвучит перед «Попробуй ещё».
@@ -389,6 +406,7 @@ function daily() {
   const top = +localStorage.getItem("num") || 0;
   run([...forgotten(3).map(readLetter), ...wordTasks(shuffle([readWord, fillGap, shuffle([rebus, spell])[0]])),
     ...(top ? numTasks(shuffle(upTo(top)).slice(0, 2), top) : []),
+    ...(talked() ? sceneTasks(shuffle(TALK.slice(0, talked()).flatMap(p => p.scenes)).slice(0, 1), talked()) : []),
     ...sayTasks(1),
     () => {
       localStorage.setItem("days", JSON.stringify([...new Set([...days(), day()])]));
@@ -523,6 +541,70 @@ function countNum(n, top, next) {
   say("Сосчитай, сколько здесь?", ...set.flatMap((x, i) => [numWord(x, cards[i]), 300]));
 }
 
+// --- говорим: порции полезных слов (talk.js). Слушаем новые → узнаём на слух → «что скажешь?» → вслух ---
+const talked = () => +localStorage.getItem("talk") || 0;
+const inked = w => (w.match(/ու|[ա-և]/g)).every(c => known.includes(c));  // все буквы пройдены — прочитает сам
+
+function talk() {
+  const seen = talked(), top = Math.min(TALK.length, seen + 1), all = TALK.slice(0, top), steps = [];
+  // Все порции пройдены — повторяем вперемешку.
+  const fresh = seen < TALK.length ? TALK[seen] : { words: shuffle(all.flatMap(p => p.words)).slice(0, 3),
+    scenes: shuffle(all.flatMap(p => p.scenes)).slice(0, 3), say: shuffle(all.map(p => p.say))[0] };
+  if (seen < TALK.length) steps.push(next => {
+    const cards = fresh.words.map(x => $(`<button class="card pic shown fresh">${x.pic}<span class="w">${x.w}</span><small>${x.ru}</small></button>`));
+    const word = i => ({ hy: fresh.words[i].w, el: cards[i] });
+    cards.forEach((c, i) => c.onclick = () => now(word(i)));
+    const grid = $(`<div class="grid"></div>`); grid.append(...cards);
+    screen("Нажимай и слушай", grid, nextButton(next));
+    say(...fresh.words.flatMap((x, i) => [word(i), `Это значит: ${x.ru}.`, 400]));
+  });
+  steps.push(...shuffle(fresh.words).map(x => next => hearTalk(x, all.flatMap(p => p.words), next)),
+    ...sceneTasks(shuffle(fresh.scenes), top), next => sayWord(fresh.say, next),
+    () => { localStorage.setItem("talk", top); trophy(talk); });
+  run(steps);
+}
+
+function hearTalk(x, words, next) {
+  const set = shuffle([x, ...shuffle(words.filter(y => y !== x)).slice(0, 2)]);
+  const cards = set.map(y => $(`<button class="card pic named">${y.pic}<small>${y.ru}</small></button>`));
+  choice(cards, c => set[cards.indexOf(c)] === x, next, c => {
+    const said = { hy: set[cards.indexOf(c)].w, el: c };
+    if (set[cards.indexOf(c)] === x) now(said);
+    return said;
+  }, 1800);
+  const ear = $(`<button class="say">🔊</button>`); ear.onclick = () => now({ hy: x.w });
+  const grid = $(`<div class="grid"></div>`); grid.append(...cards);
+  screen("Послушай и выбери картинку", ear, grid);
+  say("Послушай и выбери картинку.", { hy: x.w });
+}
+
+// Что скажешь? Фразу из пройденных букв ребёнок читает сам (звук — по 🔊), остальные сразу звучат.
+const sceneTasks = (scenes, top) => scenes.map(s => next => {
+  known = LESSONS.slice(0, done()).map(l => l.low);
+  const words = TALK.slice(0, top).flatMap(p => p.words), right = words.find(x => x.w === s.w) ?? s;
+  // Похожие («արի» и «արի խաղանք») рядом ставим, только когда других слов ещё нет.
+  const near = x => x.w.split(" ").some(w => s.w.split(" ").includes(w));
+  const rest = shuffle(words.filter(x => x.w !== s.w && x.w !== s.not)).sort((a, b) => near(a) - near(b));
+  const set = shuffle([right, ...rest.slice(0, 2)]);
+  const cards = set.map(x => $(`<button class="card phrase"><span class="w">${x.w}</span><small>${x.ru}</small></button>`));
+  const word = i => ({ hy: set[i].w, el: cards[i] });
+  const friend = $(`<div class="card scene">${s.pic}${s.q ? `<span class="w">${s.q.w}</span><small>${s.q.ru}</small>` : ""}</div>`);
+  choice(cards, c => set[cards.indexOf(c)] === right, next, c => {
+    c.classList.add("shown");
+    const said = word(cards.indexOf(c));
+    if (set[cards.indexOf(c)] !== right) return said;
+    friend.innerHTML = `🧒<span class="w">${s.re.w}</span><small>${s.re.ru}</small>`;
+    now(said, 300, { hy: s.re.w, el: friend });
+  }, 5000);
+  const list = $(`<div class="phrases"></div>`);
+  list.append(...cards.map((c, i) => {
+    const ear = $(`<button class="round" title="Послушать">🔊</button>`); ear.onclick = () => now(word(i));
+    const line = $(`<div></div>`); line.append(c, ear); return line;
+  }));
+  screen(s.ask, friend, list);
+  say(...(s.q ? [{ hy: s.q.w, el: friend }, 300] : []), s.ask, 300, ...set.flatMap((x, i) => inked(x.w) ? [] : [word(i), 300]));
+});
+
 const meaning = x => [{ hy: x.w }, `Это значит: ${x.ru}.`];
 const spell = (x, next) => build(x.w, x, next);
 
@@ -618,13 +700,13 @@ function build(target, word, next) {
 // --- для взрослых: копия прогресса в файл и перенос ссылкой. Сервера нет: всё лежит в самой ссылке или файле.
 // Прогресс складывается, а не заменяется: берём большее, поэтому старая копия ничего не испортит.
 // mem — по порядку уроков, чтобы в ссылке были только латинские буквы и цифры.
-const snapshot = () => { const all = mem(); return { done: done(), num: +localStorage.getItem("num") || 0, days: days(),
+const snapshot = () => { const all = mem(); return { done: done(), num: +localStorage.getItem("num") || 0, talk: talked(), days: days(),
   mem: LESSONS.map(l => all[l.low] ? [all[l.low].m, all[l.low].t] : 0) }; };
 // Ссылка и файл приходят извне — берём только то, что похоже на прогресс.
 function clean(p) {
   if (typeof p?.done !== "number") throw new Error("не прогресс");
   const int = (x, max) => Math.min(max, Math.max(0, Math.floor(+x) || 0)), list = x => Array.isArray(x) ? x : [];
-  return { done: int(p.done, LESSONS.length), num: int(p.num, 10), days: list(p.days).filter(d => /^\d{4}-\d\d-\d\d$/.test(d)),
+  return { done: int(p.done, LESSONS.length), num: int(p.num, 10), talk: int(p.talk, TALK.length), days: list(p.days).filter(d => /^\d{4}-\d\d-\d\d$/.test(d)),
     mem: LESSONS.map((l, i) => Array.isArray(p.mem?.[i]) ? [int(p.mem[i][0], 99), int(p.mem[i][1], Date.now())] : 0) };
 }
 function merge(p) {
@@ -633,13 +715,14 @@ function merge(p) {
   localStorage.setItem("mem", JSON.stringify(all));
   localStorage.setItem("done", Math.max(done(), p.done));
   localStorage.setItem("num", Math.max(+localStorage.getItem("num") || 0, p.num));
+  localStorage.setItem("talk", Math.max(talked(), p.talk));
   localStorage.setItem("days", JSON.stringify([...new Set([...days(), ...p.days])].sort()));
 }
 // В ссылке только последние 60 дней, иначе через год она не влезет в сообщение; в файле — все.
 const toLink = p => location.href.split("#")[0] + "#p=" +
   btoa(JSON.stringify({ ...p, days: p.days.slice(-60) })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 const fromLink = s => clean(JSON.parse(atob(s.match(/#p=([\w-]+)/)[1].replace(/-/g, "+").replace(/_/g, "/"))));
-const summary = p => `букв: <b>${p.done}</b> из ${LESSONS.length}, чисел: <b>${p.num}</b> из 10, «Заданий дня»: <b>${p.days.length}</b>`;
+const summary = p => `букв: <b>${p.done}</b> из ${LESSONS.length}, чисел: <b>${p.num}</b> из 10, «Говорим»: <b>${p.talk}</b> из ${TALK.length}, «Заданий дня»: <b>${p.days.length}</b>`;
 
 // Safari на iPhone/iPad сам стирает данные сайта после 7 дней без занятий. iPad выдаёт себя за Mac, отличаем по тачскрину.
 // Сайта, добавленного на экран «Домой» (navigator.standalone), это не касается.
