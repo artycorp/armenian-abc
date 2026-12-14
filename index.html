@@ -84,6 +84,16 @@
   .slots:has(> :nth-child(7)) { gap: 4px; }
   .slots:has(> :nth-child(7)) .slot { border-width: 3px; border-radius: 12px; font-size: min(8vw, 44px); }
   .ru { color: #fff; font-size: min(8vw, 34px); text-align: center; }
+  .num { flex: 0 0 calc((100% - 24px) / 3); min-width: 0; padding: 8px 4px 12px; font-size: min(17vw, 84px); line-height: 1.1; color: var(--pom); }
+  .num .w { display: flex; justify-content: center; font-size: min(7.5vw, 36px); color: #8a93ad; padding: 10px 0; }
+  .num .w span { display: flex; flex-direction: column; align-items: center; }
+  .num .w .on { color: var(--pom); }
+  .num .w small { font-size: 15px; height: 20px; }
+  .num.ok .w, .num.ok .w .on { color: #fff; }
+  .week { display: flex; gap: 8px; justify-content: center; color: #fff; font-size: 18px; text-align: center; }
+  .week span { display: block; font-size: 30px; }
+  .count { width: 100%; padding: 16px 8px; cursor: default; display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
+    justify-items: center; font-size: min(12vw, 60px); line-height: 1.2; }
   .party { font-size: 110px; animation: pop .6s; }
   .ararat { margin-top: auto; width: 100%; display: block; }
   @keyframes shake { 25% { transform: translateX(-10px); } 75% { transform: translateX(10px); } }
@@ -181,6 +191,10 @@ function forgotten(n) {
   return LESSONS.slice(0, done()).map(l => [score(l.low), l]).sort((a, b) => b[0] - a[0]).slice(0, n).map(p => p[1]);
 }
 
+// Дни, когда сделано «Задание дня»: ["2026-12-14", …]. Дата местная, не UTC.
+const day = (d = new Date()) => d.toLocaleDateString("sv");
+const days = () => JSON.parse(localStorage.getItem("days") || "[]");
+
 // --- экраны ---
 function screen(caption, ...nodes) {
   app.replaceChildren($(`<div class="prompt">${caption}</div>`), ...nodes);
@@ -199,8 +213,12 @@ function home() {
   rev.onclick = review;
   const games = $(`<button class="say">🎮 Игры</button>`);
   games.onclick = play;
-  const row = $(`<div class="row"></div>`); row.append(games, rev);
-  screen("Выбери букву", grid, ...(done() >= 3 ? [row] : []), $(`<svg class="ararat" viewBox="0 0 400 120" aria-hidden="true"><path d="M0 120 L120 40 L150 52 L210 10 L300 70 L330 58 L400 100 L400 120Z" fill="#2B5FCC"/><path d="M178 32 L210 10 L240 30 L226 26 L212 34 L198 26Z M108 48 L120 40 L132 45 L122 48Z" fill="#fff"/></svg>`),
+  const nums = $(`<button class="say">🔢 Цифры</button>`);
+  nums.onclick = numbers;
+  const today = $(`<button class="say">${days().includes(day()) ? "✅" : "📅"} Задание дня</button>`);
+  today.onclick = daily;
+  const row = $(`<div class="row"></div>`); row.append(...(done() >= 3 ? [today, games, rev] : []), nums);
+  screen("Выбери букву", grid, row, $(`<svg class="ararat" viewBox="0 0 400 120" aria-hidden="true"><path d="M0 120 L120 40 L150 52 L210 10 L300 70 L330 58 L400 100 L400 120Z" fill="#2B5FCC"/><path d="M178 32 L210 10 L240 30 L226 26 L212 34 L198 26Z M108 48 L120 40 L132 45 L122 48Z" fill="#fff"/></svg>`),
     $(`<div class="credit">Картинки: Sergio Palao, <a href="https://arasaac.org">ARASAAC</a>, CC BY-NC-SA, собственность Правительства Арагона</div>`));
   say(done() === 0 ? "Привет! Давай учить армянские буквы. Нажми на первую букву." : done() >= 3 ? "Выбери новую букву или повтори старые." : "Выбери букву.");
 }
@@ -311,18 +329,19 @@ const readable = low => WORDS.filter(x => letters(x.w).every(c => low.includes(c
 const run = (steps, k = 0) => steps[k](() => run(steps, k + 1));
 
 // Повторение: 6 самых «забытых» букв, по каждой — выбери, как она читается.
+const readLetter = L => next => {
+  const sounds = [...new Set(LESSONS.slice(0, done()).map(l => translit(l.low)))], snd = translit(L.low);
+  const btns = shuffle([snd, ...shuffle(sounds.filter(s => s !== snd)).slice(0, 2)]).map(s => $(`<button class="card syl">${s}</button>`));
+  let misses = 0;
+  choice(btns, n => n.textContent === snd, () => { remember(L.low, misses); next(); },
+    n => { if (n.textContent === snd) { now({ hy: L.low }); } else misses++; }, 1500);
+  const grid = $(`<div class="grid"></div>`); grid.append(...btns);
+  screen("Как читается эта буква?", $(`<div class="card target">${Math.random() < .5 ? L.up : L.low}</div>`), grid);
+  say("Как читается эта буква?");
+};
+
 function review() {
-  const sounds = [...new Set(LESSONS.slice(0, done()).map(l => translit(l.low)))];
-  const steps = forgotten(6).map(L => next => {
-    const snd = translit(L.low);
-    const btns = shuffle([snd, ...shuffle(sounds.filter(s => s !== snd)).slice(0, 2)]).map(s => $(`<button class="card syl">${s}</button>`));
-    let misses = 0;
-    choice(btns, n => n.textContent === snd, () => { remember(L.low, misses); next(); },
-      n => { if (n.textContent === snd) { now({ hy: L.low }); } else misses++; }, 1500);
-    const grid = $(`<div class="grid"></div>`); grid.append(...btns);
-    screen("Как читается эта буква?", $(`<div class="card target">${Math.random() < .5 ? L.up : L.low}</div>`), grid);
-    say("Как читается эта буква?");
-  });
+  const steps = forgotten(6).map(readLetter);
   steps.push(() => {
     screen("", $(`<div class="party">⭐</div>`), nextButton(home));
     say("Молодец! Повторили!");
@@ -337,24 +356,99 @@ const ALIKE = ["նավ նավակ տապան", "պատ պարիսպ կամար �
 const others = (word, n, skip = []) => shuffle(WORDS.filter(x => x.w !== word && !skip.includes(x.w) &&
   !ALIKE.some(g => g.includes(word) && g.includes(x.w)))).slice(0, n);
 
-function play() {
+function wordTasks(kinds) {
   known = LESSONS.slice(0, done()).map(l => l.low);
   const short = x => letters(x.w).length <= 7;  // длиннее в ряд на телефоне не помещается
   const used = new Set(), can = readable(known);
   const take = list => { const x = shuffle(list.filter(x => !used.has(x.w)))[0]; if (x) used.add(x.w); return x; };
-  const tasks = shuffle([readWord, readWord, rebus, spell, fillGap, fillGap]).map(task => {
+  return kinds.map(task => {
     const x = task === rebus ? take(REBUS.filter(r => r.parts.every(p => p.w || letters(p).every(c => known.includes(c)))))
       : task === fillGap ? null : take(task === spell ? can.filter(short) : can);
     return x ? next => task(x, next)
       // мало пройденных букв, чтобы прочитать слово целиком, — вставляем одну букву
       : (y => next => fillGap(y, next))(take((can.length > 8 ? can : WORDS.filter(w => letters(w.w).some(c => known.includes(c)))).filter(short)));
   });
-  tasks.push(() => {
-    screen("", $(`<div class="party">🏆</div>`), nextButton(play), nextButton(home));
-    const [again, out] = app.querySelectorAll(".next"); again.textContent = "🎮 Ещё"; out.textContent = "🏠"; out.style.marginTop = 0;
-    say("Молодец!");
+}
+const play = () => run([...wordTasks(shuffle([readWord, readWord, rebus, spell, fillGap, fillGap])), () => trophy(play)]);
+
+// --- задание дня: понемногу всего пройденного ---
+function daily() {
+  const top = +localStorage.getItem("num") || 0;
+  run([...forgotten(3).map(readLetter), ...wordTasks(shuffle([readWord, fillGap, shuffle([rebus, spell])[0]])),
+    ...(top ? numTasks(shuffle(upTo(top)).slice(0, 2), top) : []),
+    () => {
+      localStorage.setItem("days", JSON.stringify([...new Set([...days(), day()])]));
+      trophy(play);
+      // Неделя с понедельника: пропуск не обнуляет звёзды, просто пустой кружок.
+      const mon = new Date(); mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
+      app.querySelector(".party").after($(`<div class="week">${["пн", "вт", "ср", "чт", "пт", "сб", "вс"].map((d, i) => {
+        const x = new Date(mon); x.setDate(mon.getDate() + i);
+        return `<div><span>${days().includes(day(x)) ? "⭐" : "⚪"}</span>${d}</div>`; }).join("")}</div>`));
+    }]);
+}
+
+function trophy(more) {
+  screen("", $(`<div class="party">🏆</div>`), nextButton(more), nextButton(home));
+  const [again, out] = app.querySelectorAll(".next"); again.textContent = "🎮 Ещё"; out.textContent = "🏠"; out.style.marginTop = 0;
+  say("Молодец!");
+}
+
+// --- цифры: порциями 1–3, 4–6, 7–10; новые слушаем, потом 6 заданий на все знакомые ---
+const upTo = n => Array.from({ length: n }, (_, i) => i + 1);
+// Пройденные буквы яркие и без подсказки — их ребёнок читает сам; под остальными русский звук.
+const hinted = w => `<span class="w">${letters(w).map((c, i) => known.includes(c) ? `<span class="on">${c}<small></small></span>`
+  : `<span>${c}<small>${i ? translit("-" + c).slice(1) : translit(c)}</small></span>`).join("")}</span>`;
+const numCard = (n, digit) => $(`<button class="card num">${digit ? n : ""}${hinted(NUMS[n - 1].w)}</button>`);
+const numWord = (n, el) => ({ hy: NUMS[n - 1].w, el });
+const things = n => $(`<div class="card count">${`<span>${shuffle(["🍎", "⭐", "🐟", "🌸", "🚗", "🎈"])[0]}</span>`.repeat(n)}</div>`);
+
+function numbers() {
+  known = LESSONS.slice(0, done()).map(l => l.low);
+  const seen = +localStorage.getItem("num") || 0, top = [3, 6, 10].find(n => n > seen) ?? 10;
+  const fresh = upTo(top).slice(seen), steps = [];
+  if (fresh.length) steps.push(next => {
+    const cards = fresh.map(n => numCard(n, true));
+    cards.forEach((c, i) => c.onclick = () => now(numWord(fresh[i], c)));
+    const grid = $(`<div class="grid"></div>`); grid.append(...cards);
+    screen("Нажимай и слушай", grid, nextButton(next));
+    say(...fresh.flatMap((n, i) => [numWord(n, cards[i]), 400]), "Нажимай на цифры и слушай.");
   });
-  run(tasks);
+  // Сначала новые числа, остальное добираем из знакомых.
+  steps.push(...numTasks([...shuffle(fresh), ...shuffle(upTo(top)), ...shuffle(upTo(top))].slice(0, 6), top));
+  steps.push(() => { localStorage.setItem("num", top); trophy(numbers); });
+  run(steps);
+}
+
+// По кругу: услышь, сосчитай, вставь букву (если в слове есть пройденная и букв хватает на три варианта).
+const numTasks = (list, top) => list.map((n, i) => next => {
+  const x = NUMS[n - 1];
+  if (i % 3 === 2 && known.length >= 3 && letters(x.w).some(c => known.includes(c))) fillGap({ ...x, n }, next);
+  else (i % 3 === 1 ? countNum : hearNum)(n, top, next);
+});
+
+// Три слова на выбор; арабская цифра появляется только на верном.
+function pickNum(n, top, next) {
+  const set = shuffle([n, ...shuffle(upTo(top).filter(x => x !== n)).slice(0, 2)]), cards = set.map(x => numCard(x));
+  choice(cards, c => set[cards.indexOf(c)] === n, next, c => {
+    const said = numWord(set[cards.indexOf(c)], c);
+    if (set[cards.indexOf(c)] === n) { c.prepend(n); now(said); }
+    return said;
+  }, 2200);
+  const grid = $(`<div class="grid"></div>`); grid.append(...cards);
+  return { set, cards, grid };
+}
+
+function hearNum(n, top, next) {
+  const ear = $(`<button class="card target">🔊</button>`);
+  ear.onclick = () => now(numWord(n));
+  screen("Послушай и найди слово", ear, pickNum(n, top, next).grid);
+  say("Послушай и найди слово.", numWord(n));
+}
+
+function countNum(n, top, next) {
+  const { set, cards, grid } = pickNum(n, top, next);
+  screen("Сколько здесь?", things(n), grid);
+  say("Сосчитай, сколько здесь?", ...set.flatMap((x, i) => [numWord(x, cards[i]), 300]));
 }
 
 const meaning = x => [{ hy: x.w }, `Это значит: ${x.ru}.`];
@@ -371,7 +465,7 @@ function fillGap(x, next) {
     app.querySelector(".slots").after($(`<div class="ru">${translit(x.w)} — ${x.ru}</div>`));
     say(...meaning(x));
   }, 5000);
-  const pic = $(`<button class="card pic">${picHtml(x.pic)}</button>`); pic.onclick = () => now({ hy: x.w });
+  const pic = x.n ? things(x.n) : $(`<button class="card pic">${picHtml(x.pic)}</button>`); pic.onclick = () => now({ hy: x.w });
   const row = $(`<div class="slots"></div>`); row.append(...slots);
   const grid = $(`<div class="grid"></div>`); grid.append(...tiles);
   screen("Вставь букву", pic, row, grid);
