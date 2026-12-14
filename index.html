@@ -30,6 +30,10 @@
   .pic { flex: 0 0 calc((100% - 12px) / 2); aspect-ratio: 1; font-size: min(24vw, 120px); }
   #app > .pic { flex: none; width: 46%; position: relative; }
   #app > .pic.shown small { font-size: 30px; }
+  #app > .pic.wide { width: 76%; gap: 10px; }
+  #app > .pic.wide .w { font-size: min(9.5vw, 46px); }
+  #app > .pic.wide small { font-size: 26px; }
+  .wide + .say { font-size: min(9vw, 38px); white-space: nowrap; }
   .badge { position: absolute; top: -10px; right: -10px; width: 44px; height: 44px; border-radius: 50%;
     background: var(--apricot); border-bottom: 4px solid #d9821a; font-family: "Nunito", sans-serif; font-size: 18px;
     display: flex; align-items: center; justify-content: center; }
@@ -76,6 +80,7 @@
   .shake { animation: shake .4s; background: #ffd6e1; }
   .say { background: var(--apricot); color: var(--ink); border: none; border-radius: 999px; border-bottom: 6px solid #d9821a;
     font: inherit; font-size: 44px; padding: 6px 36px 10px; cursor: pointer; }
+  .rec { background: var(--pom); border-bottom-color: #a3123f; color: #fff; box-shadow: 0 0 0 var(--lvl, 4px) #ffffff88; }
   .slots { display: flex; gap: 8px; width: 100%; justify-content: center; }
   .slot { flex: 0 1 72px; min-width: 0; aspect-ratio: 1; border-radius: 18px; border: 4px dashed #ffffff88;
     font-family: "Noto Sans Armenian", sans-serif; font-weight: 800; font-size: min(10vw, 44px);
@@ -147,16 +152,17 @@ const utter = (text, lang) => {
 };
 // Речь — очередь кусочков: строка — по-русски, {hy:"..."} — по-армянски (одна буква — запись названия из snd/),
 // {tts:"..."} — звук, а не название, el — карточка, которую подсветить, пока звучит,
-// число — пауза в мс. Сначала ищем запись Gemini (rec/, список в rec.js),
+// {src:"..."} — своя запись ребёнка, число — пауза в мс. Сначала ищем запись Gemini (rec/, список в rec.js),
 // нет записи или она не играет — синтезатор.
 const REC = window.REC || {};
-let gen = 0, cur, held, replay = () => {};
+let gen = 0, cur, held, rec, replay = () => {};
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
 // held: Chrome теряет onend, если на фразу не осталось ссылок.
 const tts = (text, lang) => new Promise(ok => { held = utter(text, lang); held.onend = held.onerror = ok; });
 const hyTTS = w => hyVoice ? tts(w, "hy-AM") : tts(translit(w), "ru-RU");
 const audio = src => new Promise((ok, fail) => { cur = new Audio(src); cur.onended = ok; cur.onerror = fail; cur.play().catch(fail); });
 const part = p => {
+  if (p.src) return audio(p.src).catch(() => {});
   const [lang, text] = typeof p === "string" ? ["ru", p] : ["hy", p.tts ?? p.hy];
   // Прерванная запись тоже падает с ошибкой — тогда синтезатор молчит, уже звучит другая речь.
   const g = gen, id = REC[`${lang}:${text}`], fallback = () => g !== gen ? undefined : lang === "ru" ? tts(text, "ru-RU") : hyTTS(text);
@@ -166,6 +172,7 @@ const part = p => {
 };
 const speak = async (parts) => {
   const g = ++gen; speechSynthesis.cancel(); cur?.pause();
+  if (rec?.state === "recording") rec.stop();  // заговорили или ушли с экрана — запись голоса бросаем
   const light = el => { document.querySelector(".speaking")?.classList.remove("speaking"); el?.classList.add("speaking"); };
   for (const p of parts) { if (g !== gen) return; light(p.el); await (typeof p === "number" ? sleep(p) : part(p)); }
   if (g === gen) light();
@@ -217,7 +224,9 @@ function home() {
   nums.onclick = numbers;
   const today = $(`<button class="say">${days().includes(day()) ? "✅" : "📅"} Задание дня</button>`);
   today.onclick = daily;
-  const row = $(`<div class="row"></div>`); row.append(...(done() >= 3 ? [today, games, rev] : []), nums);
+  const voice = $(`<button class="say">🎤 Скажи сам</button>`);
+  voice.onclick = aloud;
+  const row = $(`<div class="row"></div>`); row.append(...(done() >= 3 ? [today, games, rev, voice] : []), nums);
   screen("Выбери букву", grid, row, $(`<svg class="ararat" viewBox="0 0 400 120" aria-hidden="true"><path d="M0 120 L120 40 L150 52 L210 10 L300 70 L330 58 L400 100 L400 120Z" fill="#2B5FCC"/><path d="M178 32 L210 10 L240 30 L226 26 L212 34 L198 26Z M108 48 L120 40 L132 45 L122 48Z" fill="#fff"/></svg>`),
     $(`<div class="credit">Картинки: Sergio Palao, <a href="https://arasaac.org">ARASAAC</a>, CC BY-NC-SA, собственность Правительства Арагона</div>`));
   say(done() === 0 ? "Привет! Давай учить армянские буквы. Нажми на первую букву." : done() >= 3 ? "Выбери новую букву или повтори старые." : "Выбери букву.");
@@ -376,6 +385,7 @@ function daily() {
   const top = +localStorage.getItem("num") || 0;
   run([...forgotten(3).map(readLetter), ...wordTasks(shuffle([readWord, fillGap, shuffle([rebus, spell])[0]])),
     ...(top ? numTasks(shuffle(upTo(top)).slice(0, 2), top) : []),
+    ...sayTasks(1),
     () => {
       localStorage.setItem("days", JSON.stringify([...new Set([...days(), day()])]));
       trophy(play);
@@ -385,6 +395,64 @@ function daily() {
         const x = new Date(mon); x.setDate(mon.getDate() + i);
         return `<div><span>${days().includes(day(x)) ? "⭐" : "⚪"}</span>${d}</div>`; }).join("")}</div>`));
     }]);
+}
+
+// --- скажи сам: послушай слово, запиши себя, сравни на слух. Оценки нет, запись никуда не уходит ---
+// Сначала слова из пройденных букв; не хватает — любые с пройденной буквой (повторить можно и то, что ещё не прочитать).
+function sayTasks(n) {
+  const low = LESSONS.slice(0, done()).map(l => l.low), can = shuffle(readable(low));
+  const more = shuffle(WORDS.filter(x => !can.includes(x) && letters(x.w).some(c => low.includes(c))));
+  return [...can, ...more].slice(0, n).map(x => next => sayWord(x, next));
+}
+const aloud = () => run([...sayTasks(5), () => trophy(aloud)]);
+
+const REC_SEC = 3;
+function sayWord(x, next) {
+  const card = $(`<button class="card pic shown wide">${picHtml(x.pic)}<span class="w">${x.w}</span><small>${x.ru}</small></button>`);
+  const mic = $(`<button class="say">🎤 Скажи сам</button>`), word = { hy: x.w, el: card };
+  card.onclick = () => now(word);
+  const said = (...mine) => {
+    mic.textContent = "🎤 Ещё раз";
+    now(...mine, word, "Молодец!");
+  };
+  let noMic = false;
+  mic.onclick = async () => {
+    if (noMic) { noMic = false; return said(); }
+    if (rec?.state === "recording") return rec.stop();
+    // ▶ сразу, а не после записи: окно «разрешить микрофон» может висеть без ответа.
+    if (!app.querySelector(".next")) app.append(nextButton(next));
+    now(); mic.disabled = true;  // диктор замолкает, чтобы не попасть в запись
+    const g = gen, chunks = []; let stream, r;
+    const off = () => { stream?.getTracks().forEach(t => t.stop()); mic.disabled = false; };
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (g !== gen) return off();  // пока спрашивали разрешение, ушли или нажали другое
+      r = new MediaRecorder(stream); r.start();
+    } catch {
+      off(); if (g !== gen) return;
+      // Микрофона нет или не разрешили — верим на слово.
+      noMic = true; mic.textContent = "✓ Сказал";
+      return now("Скажи вслух и нажми на галочку.", word);
+    }
+    rec = r; mic.disabled = false; mic.classList.add("rec");
+    let ac, an, buf; const t0 = Date.now();
+    try { ac = new AudioContext(); an = ac.createAnalyser(); buf = new Uint8Array(an.fftSize); ac.createMediaStreamSource(stream).connect(an); } catch {}
+    r.ondataavailable = e => chunks.push(e.data);
+    r.onstop = () => {
+      clearInterval(timer); off(); ac?.close(); mic.classList.remove("rec"); mic.textContent = "🎤 Скажи сам";
+      if (g === gen) said({ src: URL.createObjectURL(new Blob(chunks, { type: r.mimeType })), el: mic }, 300);
+    };
+    // Отсчёт и ореол, который дышит в такт голосу: видно, что тебя слышно.
+    const tick = () => {
+      const left = REC_SEC - (Date.now() - t0) / 1000;
+      if (left <= 0) return r.state === "recording" && r.stop();
+      mic.textContent = `🎤 Говори! ${Math.ceil(left)}`;
+      if (an) { an.getByteTimeDomainData(buf); mic.style.setProperty("--lvl", 4 + (Math.max(...buf) / 128 - 1) * 24 + "px"); }
+    };
+    const timer = setInterval(tick, 60); tick();
+  };
+  screen("Послушай и скажи сам", card, mic);
+  say("Послушай и скажи сам.", word, `Это значит: ${x.ru}.`, 300, word);
 }
 
 function trophy(more) {
