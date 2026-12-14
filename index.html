@@ -228,7 +228,7 @@ function home() {
   const voice = $(`<button class="say">🎤 Скажи сам</button>`);
   voice.onclick = aloud;
   const row = $(`<div class="row"></div>`); if (done() >= 3) row.append(today, games, rev, voice);
-  const adult = $(`<button class="adult">Для взрослых: сохранить прогресс</button>`);
+  const adult = $(`<button class="adult">${IOS ? "⚠️ Для взрослых: как не потерять прогресс" : "Для взрослых: сохранить прогресс"}</button>`);
   adult.onclick = () => adults();
   screen("Выбери букву", grid, row, $(`<svg class="ararat" viewBox="0 0 400 120" aria-hidden="true"><path d="M0 120 L120 40 L150 52 L210 10 L300 70 L330 58 L400 100 L400 120Z" fill="#2B5FCC"/><path d="M178 32 L210 10 L240 30 L226 26 L212 34 L198 26Z M108 48 L120 40 L132 45 L122 48Z" fill="#fff"/></svg>`), adult,
     $(`<div class="credit">Картинки: Sergio Palao, <a href="https://arasaac.org">ARASAAC</a>, CC BY-NC-SA, собственность Правительства Арагона</div>`));
@@ -641,6 +641,10 @@ const toLink = p => location.href.split("#")[0] + "#p=" +
 const fromLink = s => clean(JSON.parse(atob(s.match(/#p=([\w-]+)/)[1].replace(/-/g, "+").replace(/_/g, "/"))));
 const summary = p => `букв: <b>${p.done}</b> из ${LESSONS.length}, чисел: <b>${p.num}</b> из 10, «Заданий дня»: <b>${p.days.length}</b>`;
 
+// Safari на iPhone/iPad сам стирает данные сайта после 7 дней без занятий. iPad выдаёт себя за Mac, отличаем по тачскрину.
+// Сайта, добавленного на экран «Домой» (navigator.standalone), это не касается.
+const IOS = (/iPhone|iPad/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1) && !navigator.standalone;
+
 function adults(msg = "") {
   const btn = (text, go) => { const b = $(`<button class="say">${text}</button>`); b.onclick = go; return b; };
   const row = (...b) => { const r = $(`<div class="row"></div>`); r.append(...b); return r; };
@@ -662,6 +666,7 @@ function adults(msg = "") {
   const paste = btn("🔗 Вставить ссылку", () => { const t = prompt("Вставьте ссылку с другого устройства:"); if (t) load(() => fromLink(t)); });
   screen("Для взрослых", ...(msg ? [$(`<div class="note">${msg}</div>`)] : []),
     $(`<div class="note">На этом устройстве — ${summary(snapshot())}.</div>`),
+    ...(IOS ? [$(`<div class="note"><b>⚠️ На iPhone и iPad прогресс может пропасть</b><br>Если не заходить сюда около недели, Safari может сам его стереть. Перед каникулами и поездками сохраните копию в файл. Если прогресс пропал, верните его кнопкой «Из файла».</div>`)] : []),
     $(`<div class="note"><b>Перенести на другое устройство</b><br>Отправьте ссылку себе и откройте её на новом устройстве в том браузере, где занимается ребёнок.</div>`), row(share),
     $(`<div class="note"><b>Сохранить копию</b><br>Прогресс хранится только в этом браузере и пропадёт, если очистить его данные. Файл поможет всё вернуть.</div>`), row(save),
     $(`<div class="note"><b>Загрузить сюда</b><br>Прогресс добавится к тому, что уже есть. Ничего не пропадёт.</div>`), row(btn("📂 Из файла", () => file.click()), paste), file);
