@@ -62,6 +62,9 @@
   .row .say { font-size: min(6vw, 28px); padding: 8px 18px 10px; }
   .credit { color: #fff; font-size: 12px; font-weight: 700; text-align: center; }
   .credit a { color: inherit; }
+  .adult { background: none; border: none; color: #fff; font: inherit; font-size: 16px; font-weight: 700; text-decoration: underline; padding: 10px; cursor: pointer; }
+  .note { color: #fff; font-size: 18px; font-weight: 700; line-height: 1.4; width: 100%; user-select: text; }
+  .note b { font-weight: 900; font-size: 20px; }
   .big { width: 100%; flex: 1; max-height: 520px; font-size: min(36vw, 200px); color: var(--pom); border-bottom-color: #f3b6c8; }
   .target { width: 46%; aspect-ratio: 1; font-size: min(26vw, 140px); color: var(--pom); border-bottom-color: #f3b6c8; cursor: default; }
   .round { border: none; border-radius: 50%; width: 60px; height: 60px; font-size: 28px; background: var(--apricot);
@@ -225,7 +228,9 @@ function home() {
   const voice = $(`<button class="say">🎤 Скажи сам</button>`);
   voice.onclick = aloud;
   const row = $(`<div class="row"></div>`); if (done() >= 3) row.append(today, games, rev, voice);
-  screen("Выбери букву", grid, row, $(`<svg class="ararat" viewBox="0 0 400 120" aria-hidden="true"><path d="M0 120 L120 40 L150 52 L210 10 L300 70 L330 58 L400 100 L400 120Z" fill="#2B5FCC"/><path d="M178 32 L210 10 L240 30 L226 26 L212 34 L198 26Z M108 48 L120 40 L132 45 L122 48Z" fill="#fff"/></svg>`),
+  const adult = $(`<button class="adult">Для взрослых: сохранить прогресс</button>`);
+  adult.onclick = () => adults();
+  screen("Выбери букву", grid, row, $(`<svg class="ararat" viewBox="0 0 400 120" aria-hidden="true"><path d="M0 120 L120 40 L150 52 L210 10 L300 70 L330 58 L400 100 L400 120Z" fill="#2B5FCC"/><path d="M178 32 L210 10 L240 30 L226 26 L212 34 L198 26Z M108 48 L120 40 L132 45 L122 48Z" fill="#fff"/></svg>`), adult,
     $(`<div class="credit">Картинки: Sergio Palao, <a href="https://arasaac.org">ARASAAC</a>, CC BY-NC-SA, собственность Правительства Арагона</div>`));
   say(done() === 0 ? "Привет! Давай учить армянские буквы. Нажми на первую букву." : done() >= 3 ? "Выбери новую букву или повтори старые." : "Выбери букву.");
 }
@@ -610,7 +615,76 @@ function build(target, word, next) {
   say(word ? "Собери слово" : "Собери слог", { hy: target });
 }
 
-home();
+// --- для взрослых: копия прогресса в файл и перенос ссылкой. Сервера нет: всё лежит в самой ссылке или файле.
+// Прогресс складывается, а не заменяется: берём большее, поэтому старая копия ничего не испортит.
+// mem — по порядку уроков, чтобы в ссылке были только латинские буквы и цифры.
+const snapshot = () => { const all = mem(); return { done: done(), num: +localStorage.getItem("num") || 0, days: days(),
+  mem: LESSONS.map(l => all[l.low] ? [all[l.low].m, all[l.low].t] : 0) }; };
+// Ссылка и файл приходят извне — берём только то, что похоже на прогресс.
+function clean(p) {
+  if (typeof p?.done !== "number") throw new Error("не прогресс");
+  const int = (x, max) => Math.min(max, Math.max(0, Math.floor(+x) || 0)), list = x => Array.isArray(x) ? x : [];
+  return { done: int(p.done, LESSONS.length), num: int(p.num, 10), days: list(p.days).filter(d => /^\d{4}-\d\d-\d\d$/.test(d)),
+    mem: LESSONS.map((l, i) => Array.isArray(p.mem?.[i]) ? [int(p.mem[i][0], 99), int(p.mem[i][1], Date.now())] : 0) };
+}
+function merge(p) {
+  const all = mem();
+  LESSONS.forEach((l, i) => { const x = p.mem[i]; if (x && x[1] > (all[l.low]?.t ?? 0)) all[l.low] = { m: x[0], t: x[1] }; });
+  localStorage.setItem("mem", JSON.stringify(all));
+  localStorage.setItem("done", Math.max(done(), p.done));
+  localStorage.setItem("num", Math.max(+localStorage.getItem("num") || 0, p.num));
+  localStorage.setItem("days", JSON.stringify([...new Set([...days(), ...p.days])].sort()));
+}
+// В ссылке только последние 60 дней, иначе через год она не влезет в сообщение; в файле — все.
+const toLink = p => location.href.split("#")[0] + "#p=" +
+  btoa(JSON.stringify({ ...p, days: p.days.slice(-60) })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
+const fromLink = s => clean(JSON.parse(atob(s.match(/#p=([\w-]+)/)[1].replace(/-/g, "+").replace(/_/g, "/"))));
+const summary = p => `букв: <b>${p.done}</b> из ${LESSONS.length}, чисел: <b>${p.num}</b> из 10, «Заданий дня»: <b>${p.days.length}</b>`;
+
+function adults(msg = "") {
+  const btn = (text, go) => { const b = $(`<button class="say">${text}</button>`); b.onclick = go; return b; };
+  const row = (...b) => { const r = $(`<div class="row"></div>`); r.append(...b); return r; };
+  const load = read => { try { offer(read()); } catch { adults("⚠️ Не получилось прочитать. Проверьте, что ссылка или файл целые."); } };
+  const share = btn("📤 Отправить ссылку", async () => {
+    const url = toLink(snapshot());
+    // На телефоне — системное «Поделиться», на компьютере — в буфер обмена.
+    if (navigator.share && matchMedia("(pointer: coarse)").matches) return navigator.share({ url }).catch(() => {});
+    try { await navigator.clipboard.writeText(url); share.textContent = "✓ Ссылка скопирована"; } catch { prompt("Скопируйте ссылку:", url); }
+  });
+  const save = btn("💾 Сохранить в файл", () => {
+    // Не через $(): ссылка из <template>, не вставленная на страницу, ничего не скачивает.
+    Object.assign(document.createElement("a"), { download: `armenian-abc-${day()}.json`,
+      href: URL.createObjectURL(new Blob([JSON.stringify(snapshot())], { type: "application/json" })) }).click();
+    save.textContent = "✓ Сохранено";
+  });
+  const file = $(`<input type="file" accept=".json,application/json" hidden>`);
+  file.onchange = async () => { const t = await file.files[0].text(); load(() => clean(JSON.parse(t))); };
+  const paste = btn("🔗 Вставить ссылку", () => { const t = prompt("Вставьте ссылку с другого устройства:"); if (t) load(() => fromLink(t)); });
+  screen("Для взрослых", ...(msg ? [$(`<div class="note">${msg}</div>`)] : []),
+    $(`<div class="note">На этом устройстве — ${summary(snapshot())}.</div>`),
+    $(`<div class="note"><b>Перенести на другое устройство</b><br>Отправьте ссылку себе и откройте её на новом устройстве в том браузере, где занимается ребёнок.</div>`), row(share),
+    $(`<div class="note"><b>Сохранить копию</b><br>Прогресс хранится только в этом браузере и пропадёт, если очистить его данные. Файл поможет всё вернуть.</div>`), row(save),
+    $(`<div class="note"><b>Загрузить сюда</b><br>Прогресс добавится к тому, что уже есть. Ничего не пропадёт.</div>`), row(btn("📂 Из файла", () => file.click()), paste), file);
+  say();
+}
+
+function offer(p) {
+  const yes = nextButton(() => { merge(p); adults("✅ Готово, прогресс добавлен."); }); yes.textContent = "Добавить";
+  const no = $(`<button class="say">Не надо</button>`); no.onclick = home;
+  const row = $(`<div class="row"></div>`); row.append(no);
+  screen("Добавить прогресс на это устройство?", $(`<div class="note">В копии — ${summary(p)}.</div>`),
+    $(`<div class="note">Сейчас здесь — ${summary(snapshot())}.</div>`), row, yes);
+  say();
+}
+
+// Открыли ссылку с прогрессом. Адрес сразу чистим, чтобы вопрос не появлялся при каждом обновлении.
+function start() {
+  if (!location.hash.startsWith("#p=")) return home();
+  const link = location.hash; history.replaceState(null, "", location.pathname + location.search);
+  try { offer(fromLink(link)); } catch { adults("⚠️ Ссылка повреждена. Отправьте её ещё раз целиком."); }
+}
+window.onhashchange = () => location.hash && start();
+start();
 </script>
 </body>
 </html>
